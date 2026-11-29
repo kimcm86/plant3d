@@ -2,12 +2,15 @@
 
 모두 Playwright(Chromium)로 앱을 실제로 띄워서 확인합니다. 시험 도면(PDF)은 **저장소에 없습니다**(고객사 자료) — `t/` 폴더(저장소 루트, git 무시)에 넣어 두고 씁니다.
 
-## 준비
+## 준비 — 서버 없이 (기본)
 ```bash
-npm i playwright            # 처음 한 번 (Chromium 이 이미 있으면 설치 생략 가능)
-python3 -m http.server 8766 # 저장소 루트에서 — 앱을 http://localhost:8766/ 로 띄움
-# 다른 주소면 URL=http://주소/ , 도면 폴더가 다르면 T_DIR=경로
+npm i playwright                                     # 처음 한 번 (Chromium 이 이미 있으면 생략)
+export NODE_OPTIONS="--require $PWD/tests/noserver.js"  # 저장소 루트에서 한 번 — 이후 모든 시험이 서버 없이 돔
 ```
+`tests/noserver.js` 가 브라우저의 `http://localhost:8766/` 요청을 직접 받아 저장소 파일을 그대로 돌려줍니다.
+주소·파일이 서버와 똑같아 결과도 같습니다 (2026-11-30 확인: 실도면 4장 회귀 전 항목 동일, 왕복 1번 결과 동일).
+유일한 차이: 오프라인 캐시(service worker)를 끔 — 시험마다 결과가 같도록. `t/...` 요청은 `T_DIR`(기본 `t/`)로 연결.
+서버로 하고 싶으면 `NOSERVER=0` 을 붙이고 `python3 -m http.server 8766` (저장소 루트).
 
 ## 시험 도면 (`t/` 에 둘 것 — PLANT 3D 프로젝트 파일에 원본 보관)
 | 이름 | 내용 |

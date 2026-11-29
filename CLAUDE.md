@@ -35,7 +35,8 @@
 # 1) 고치기: dev/app_core.html 또는 isovec.js / iso2d3d.js / isoocr.js
 # 2) 빌드
 python3 dev/build.py /mnt/user-data/outputs/plant3d.html    # 미리보기 경로는 아무 데나
-# 3) 시험 (tests/README.md): 로컬 서버 + 해당 기능 시험 + 실제 도면 회귀(5장 이내)
+# 3) 시험 (tests/README.md): export NODE_OPTIONS="--require $PWD/tests/noserver.js" (서버 불필요)
+#    → 해당 기능 시험 + 실제 도면 회귀(5장 이내)
 # 4) version.js 올리고 CHANGELOG.md 맨 위에 한국어로 기록 → 다시 빌드 → commit/push
 # 5) 배포 확인: gh api repos/kimcm86/plant3d/contents/version.js -q .content | base64 -d
 # 6) 미리보기 앱(claude.ai 아티팩트 SiaZp7WTVdrwUVr2tCUNdc) 다시 올리기
