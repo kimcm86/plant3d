@@ -541,16 +541,9 @@
         n0.edges.push(e); n1.edges.push(e);
       }
     });
-    nodes.forEach(n => {
-      if (n.edges.length < 3 || A.dots.some(d => dist(d, n.p) < 14)) return;
-      // 티를 실제 크기 비율로 그린 도면: 용접점이 가운데서 떨어져 있음 → 세 갈래 중 둘 이상에 가까운 용접점이 있으면 티
-      const dotOn = e => { const o = e.n0 === n ? e.n1 : e.n0, L = dist(n.p, o.p) || 1, v = [(o.p[0] - n.p[0]) / L, (o.p[1] - n.p[1]) / L];
-        return A.dots.some(d => { const t = (d[0] - n.p[0]) * v[0] + (d[1] - n.p[1]) * v[1], q = Math.abs((d[0] - n.p[0]) * v[1] - (d[1] - n.p[1]) * v[0]); return q < 1.5 && t > 2 && t < Math.min(80, L + 1); }); };
-      if (n.edges.length === 3 && n.edges.filter(dotOn).length >= 2) return;
-      const ax = n.edges.map(e => e.l.ax), main = ax.find((a, i) => ax.indexOf(a) !== i);
-      const drop = n.edges.filter(e => main ? e.l.ax !== main : false);
-      drop.forEach(e => { [e.n0, e.n1].forEach(x => { x.edges = x.edges.filter(y => y !== e); }); });
-    });
+    // 세 갈래 연결점 = 티. 관례: 티와 배관은 선을 이어서(닿게) 그리고, 치수보조선은 배관에서 떨어뜨려 그린다.
+    // 연결은 선 끝이 다른 배관에 1pt 안으로 닿을 때만 생기므로(위 cuts), 틈을 둔 보조선은 여기까지 오지 않는다.
+    // (예전: 교차점 14pt 안에 용접점이 없으면 가지를 버림 → 실제 비율로 그린 티의 가지를 잃어 없앰)
     // 사용자가 "배관 아님"이라고 한 구간 빼기
     const dSeg = (p, a, b) => { const v = [b[0] - a[0], b[1] - a[1]], L2 = v[0] * v[0] + v[1] * v[1] || 1, t = Math.max(0, Math.min(1, ((p[0] - a[0]) * v[0] + (p[1] - a[1]) * v[1]) / L2)); return dist(p, [a[0] + v[0] * t, a[1] + v[1] * t]); };
     (opt.excl || []).forEach(([a, b]) => nodes.forEach(n => n.edges.slice().forEach(e => {
