@@ -26,6 +26,7 @@ python3 -m http.server 8766 # 저장소 루트에서 — 앱을 http://localhost
 | `node tests/rl.js` | 앱이 다시 열 때 오류 없이 뜨는지 (시작 오류 방지) |
 | `node tests/feat_test.js` | 주요 기능 전반 |
 | `node tests/sup.js` / `spdrag.js` / `spref2.js` | 서포트 6종 모양·ISO 기호 / 끌어서 붙이기·받치는 쪽 / 기준점에서 mm |
+| `node tests/rkln.js` | 손상 위험도 지도 라인 고르기 (서버 없이: `URL=file:///미리보기.html`) |
 | `node tests/pinch.js` | 휴대폰 두 손가락 확대·옮기기 |
 | `node tests/lenv.js` | ISO 길이 구별(짧은 구간이 긴 구간처럼 보이지 않는지) 그림 |
 | `node tests/teesyn.js`, `node tests/ato.js` | 합성 도면: 티 vs 보조선 / 끝 플랜지 너머 라벨 선 |
