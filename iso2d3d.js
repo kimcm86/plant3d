@@ -162,15 +162,16 @@ RULES
       if (!P.DIR[dir]) { errs.push({ ri, si: -1, msg: '시작 방향이 없음' }); return true; }
       base = { ln: r.line_no || LN };
       if (r.existing) base.ex = true;
-      const st = { cen: P0.slice(), cur: P0.slice(), dir, nps };
+      const st = { cen: (s && s.tee ? cen : P0).slice(), cur: P0.slice(), dir, nps }; // 티에서 갈라진 배관: 거리는 티 중심에서 잰다 (ISO 치수 관례)
       r._c0 = P0.slice(); r._d0 = dir; r._nps0 = nps; // 3D 위치 기록 (장 잇기·좌표 맞춤용)
       if (s.equip || s.nozzle) {
         if (s.equip) placeEquip(s.equip, P0, dir, nps, ri, -1);
         const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: 'wn', face: 'RF' });
         st.cur = add3(f.pos, dir, f.len);
       } else if (r.startFl) { // 시작 끝의 플랜지 (다른 장·장치와 맞대는 면)
-        const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: 'wn', face: 'RF', ext: true });
+        const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: 'wn', face: 'RF', ext: !r.startBlind });
         st.cur = add3(f.pos, dir, f.len);
+        if (r.startBlind) { const g = mk('flange', { pos: R1(add3(P0, dir, -P.HGx(+R.cls || 150, 'RF', nps))), axis: neg(dir), nps, kind: 'bl', face: 'RF' }); g.len = P.dflen(g); } // 시작 끝 블라인드
       }
       const pipeTo = (pt, si) => {
         const d = P.DIR[st.dir];
@@ -704,9 +705,13 @@ RULES
       else if (s.t === 'end' && (s.okEnd || s.guess)) { const en = s.okEnd ? s.end : s.guess; if (en === 'cap') cap++; else if (en === 'blind') { bl++; fl++; } else if (en === 'flange') fl++; }
     }); });
     if (q(/^CAP$/) > cap && !W.R.runs[ri].steps[si].flTick) return 'cap'; // 플랜지 표시가 있는 끝은 캡이 아님
-    const me = W.R.runs[ri].steps[si], tickElse = !me.flTick && W.R.runs.some((r, i) => r.steps.some((x, j) => (i !== ri || j !== si) && x.t === 'end' && !x.okEnd && x.flTick && eq(npsAt(i, j))));
-    if (q(/^BLIND FLANGE$/) > bl && !(tickElse && q(/^FLANGE$/) - fl >= 1)) return 'blind'; // 블라인드는 끝에 플랜지 표시가 있는 쪽에 먼저
-    if (q(/^FLANGE$/) - fl >= 1) return 'flange';
+    const me = W.R.runs[ri].steps[si];
+    const startTick = !me.flTick && W.R.runs[0] && W.R.runs[0].startFl && eq(npsAt(0, 0)); // 시작 끝 플랜지 표시 — 남은 블라인드는 그쪽 몫
+    const tkN = me.flTick ? 0 : W.R.runs.reduce((n, r, i) => n + r.steps.filter((x, j) => (i !== ri || j !== si) && x.t === 'end' && !x.okEnd && x.flTick && (eq(npsAt(i, j)) || (r.start && r.start.tee))).length, 0) + (startTick ? 1 : 0);
+    if (q(/^BLIND FLANGE$/) - bl > tkN) return 'blind'; // 블라인드는 끝에 플랜지 표시가 있는 쪽에 먼저
+    // 표시 없는 끝: 아직 안 정한 다른 끝 중 플랜지 표시가 보이는 곳(크기 미확정 가지 포함)이 먼저 가져감
+    const oth = me.flTick ? 0 : W.R.runs.reduce((n, r, i) => n + r.steps.filter((x, j) => (i !== ri || j !== si) && x.t === 'end' && !x.okEnd && x.flTick && !eq(npsAt(i, j)) && r.start && r.start.tee && !r.steps.some(y => y.okBranch)).length, 0);
+    if (q(/^FLANGE$/) - fl - oth >= 1) return 'flange';
     return null;
   }
   // 도면 BOM에 있는 더 작은 크기 (가지·레듀서 크기 추정)
@@ -714,9 +719,17 @@ RULES
     const bm = W.bom; if (!bm || !bm.rows) return null;
     const eq = (a, b) => Math.abs(+a - +b) < 0.01;
     if (red) { const r = bm.rows.find(r => r.cat === 'REDUCER' && r.size2 && eq(r.size, cur) && +r.size2 < cur); if (r) return +r.size2; }
-    else { const t = bm.rows.find(r => r.cat === 'TEE' && r.size2 && eq(r.size, cur) && +r.size2 < cur); if (t) return +t.size2; }
+    else { const t = bm.rows.find(r => r.cat === 'TEE' && r.size2 && eq(r.size, cur) && +r.size2 < cur); if (t) return +t.size2;
+      if (bm.rows.some(r => r.cat === 'TEE' && eq(r.size, cur) && !(r.size2 && +r.size2 < cur)) && !bm.rows.some(r => /SWAGE|NIPPLE/.test(r.cat) && eq(r.size, cur))) return cur; } // 같은 지름 티만 있음 → 가지도 같은 크기 (가지 뒤 레듀서는 따로)
     const zs = [...new Set(bm.rows.filter(r => r.size && +r.size < cur - 0.01 && !/^(PIPE|GASKET|STUD\/BOLT)$/.test(r.cat)).map(r => +r.size))];
     return zs.length === 1 ? zs[0] : null;
+  }
+  function bomBigger(cur) { const bm = W.bom; if (!bm || !bm.rows) return null; const r = bm.rows.find(r => r.cat === 'REDUCER' && r.size2 && Math.abs(+r.size2 - cur) < 0.01 && +r.size > cur); return r ? +r.size : null; }
+  // 도면 BOM에 이 크기의 밸브가 한 종류뿐이면 그 종류
+  function bomVt(nps) {
+    const rows = (W && W.bom && W.bom.rows) || [], M = { 'GATE V/V': 'gate', 'GLOBE V/V': 'globe', 'CHECK V/V': 'check', 'BALL V/V': 'ball', 'BFLY V/V': 'butterfly', 'PLUG V/V': 'plug', 'CONTROL V/V': 'ctrl' };
+    const ks = [...new Set(rows.filter(r => M[r.cat] && r.size != null && Math.abs(r.size - nps) < 0.01).map(r => M[r.cat]))];
+    return ks.length === 1 ? ks[0] : null;
   }
   function npsAt(ri, si) {
     const R = W.R, r = R.runs[ri]; let n = +r.nps || +R.nps || 4;
@@ -776,10 +789,12 @@ RULES
   }
   // 도면에서 읽은 치수: 확신이 높고 헷갈릴 숫자가 없으면 묻지 않고 넣음 (끝에 표에서 확인·수정)
   function ocrApply() {
-    W.R.runs.forEach(r => r.steps.forEach(s => {
+    W.R.runs.forEach(r => r.steps.forEach((s, si) => {
       if (s.okLen || !s.ocr || s.ocr.c < 90 || s.ocr.amb) return;
       if (s.ocr.off) return; // 빗금 삼각형 변 치수는 기울기 질문에서 확인
-      s.d = s.ocr.v;
+      // 밸브 면간 치수가 따로 있으면 앞뒤 치수는 밸브 면까지 → 밸브 중심까지로 바꿈
+      const pv = si > 0 ? r.steps[si - 1] : null, hf = x => x && x.t === 'valve' && x.f2f && x.f2f.c >= 90 ? x.f2f.v / 2 : 0;
+      s.d = Math.round((+s.ocr.v + hf(s) + hf(pv)) * 10) / 10;
       s.okLen = true; s.auto = 'ocr'; delete s.est; delete s.conf;
     }));
   }
@@ -790,9 +805,10 @@ RULES
     const say = t => { w0.ocrMsg = t; if (W !== w0) return; const el = $('wzocr'); if (el) el.textContent = t; };
     const live = () => W === w0 && !$('iso').hidden && !!$('wzcv') && !!$('wzq0'); // 질문 화면이 지금 열려 있을 때만 다시 그림
     const banner = t => { const bn = document.querySelector('.wzocrb'); if (bn && W === w0) bn.textContent = t; };
+    const hasTxt = (w0.ext.txt || []).length >= 6; O.setText && O.setText(hasTxt ? w0.ext.txt : null); w0.txtMode = hasTxt;
     try {
       // 1) 똑바른 글자 → 표제란 (라인 번호·크기·장 번호)
-      say('표제란 읽는 중…');
+      say(hasTxt ? 'PDF 글자 그대로 읽는 중…' : '표제란 읽는 중…');
       const words = await O.readWords(segs, page); w0.words = words;
       const tt = await O.readTitle(segs, words); w0.title = tt;
       if (live() && W.q.phase === 'size') {
@@ -813,11 +829,11 @@ RULES
       try { w0.bom = await O.readBOM(segs, page, words, say); } catch (e) { w0.bom = null; }
       // 4) 아이소 방향 글자: 다른 장 표시(SEE DWG SHT 2/3)·좌표(E/N/EL) — 힌트로만 사용
       try { say('다른 장 표시·좌표 찾는 중…'); const iso = await O.readIsoText(segs, page, { vars: [[-30, -0.577], [30, 0.577], [-30, 0.577], [30, -0.577]], wl: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./()-+:=#" ' }); w0.isoTxt = iso; w0._szl = null; w0.see = O.seeSheets(iso); w0.coords = O.coordsOf(iso); } catch (e) { w0.see = []; w0.coords = []; }
-      w0.ocrRun = false;
+      w0.ocrRun = false; O.setText && O.setText(null);
       if (W !== w0) return;
       if (W.q.phase === 'done') { if (live()) wRender(); }
       else banner('✓ 도면 치수 ' + nums.length + '개' + (w0.bom ? ', BOM ' + w0.bom.rows.length + '줄' : '') + '을 읽었습니다.');
-    } catch (e) { w0.ocrRun = false; w0.ocrErr = e.message; say('자동 읽기를 못 했습니다 (' + e.message + '). 직접 입력해 주세요.'); }
+    } catch (e) { O.setText && O.setText(null); w0.ocrRun = false; w0.ocrErr = e.message; say('자동 읽기를 못 했습니다 (' + e.message + '). 직접 입력해 주세요.'); }
   }
   function wFirstPhase() {
     if (W.q.phase !== 'size') ocrApply();
@@ -947,7 +963,7 @@ RULES
 <p class="mut">각도는 ${AXW[g.p]} 방향에서 ${AXW[g.q]} 쪽으로 기운 각도입니다. 한 변만 알면 그 칸만 넣으세요(두 변이 같다고 봄). ${js.length > 1 ? '이 경사 구간에는 플랜지 등 지점이 ' + js.length + '개 있어서, 다음 질문에서 배관을 따라 잰 길이를 하나씩 묻습니다.' : '두 변을 넣으면 대각 길이도 자동으로 계산합니다.'}</p>`;
       } else if (q.phase === 'type') {
         pts = [s._p];
-        const lg = symGuess(q.ri, q.si, 'type'), gv = lg ? lg.v : s.vguess;
+        const lg = symGuess(q.ri, q.si, 'type'), bv = bomVt(npsAt(q.ri, q.si)), gv = lg ? lg.v : s.t === 'flange' ? 'flange' : s.vguess === 'check' ? 'check' : (bv || s.vguess);
         title = branchNote + '빨간 원 안의 표시는 무엇인가요?' + (lg ? ' <span class="wzt wzto">지난번 비슷한 모양을 "' + E(TYPEK[lg.v] || lg.v) + '"(으)로 고르셨습니다</span>' : s.vguess ? ' <span class="wzt">' + (s.vguess === 'check' ? '플랜지 ─ 체크 밸브 ─ 플랜지 모양으로 보임' : '밸브 모양으로 보임') + '</span>' : '');
         const on = v => (gv === v ? 'on' : '');
         body = `<div class="wzb">${btn('type:flange', '플랜지 연결', on('flange'))}${btn('type:gate', '게이트 밸브' + (s.vguess === 'gate' ? ' (플랜지형)' : ''), on('gate'))}${btn('type:globe', '글로브 밸브', on('globe'))}${btn('type:check', '체크 밸브' + (s.vguess === 'check' ? ' (플랜지형)' : ''), on('check'))}${btn('type:ball', '볼 밸브', on('ball'))}${btn('type:butterfly', '버터플라이 밸브', on('butterfly'))}${btn('type:ctrl', '제어 밸브', on('ctrl'))}${btn('type:none', '아무것도 아님', gv === 'none' ? 'on' : 'ghost')}</div>`;
@@ -961,14 +977,15 @@ RULES
         pts = [s._p];
         const cur = npsAt(q.ri, q.si);
         title = branchNote + `레듀서로 보입니다. ${nf(cur)}에서 몇 인치로 바뀌나요?`;
-        const smaller = QS.filter(v => v < cur).reverse(), bigger = QS.filter(v => v > cur).slice(0, 3), bz = bomSmaller(cur, true), pick = bz != null && smaller.includes(bz) ? bz : smaller[0];
-        if (bz != null) title += ` <span class="wzt">도면 BOM: ${nf(cur)} × ${nf(bz)} 레듀서</span>`;
-        body = `<div class="wzb">${smaller.map(v => btn('rs:' + v, nf(cur) + ' → ' + nf(v), v === pick ? 'on' : '')).join('')}${bigger.map(v => btn('rs:' + v, nf(cur) + ' → ' + nf(v) + ' (커짐)', 'ghost')).join('')}</div>
+        const smaller = QS.filter(v => v < cur).reverse(), bigger = QS.filter(v => v > cur).slice(0, 3), rl = labelsOnSegs(W).filter(L => L.b != null && L.ri === q.ri && Math.abs(L.si - q.si) <= 1 && s._p).sort((x, y) => Math.hypot(x.p[0] - s._p[0], x.p[1] - s._p[1]) - Math.hypot(y.p[0] - s._p[0], y.p[1] - s._p[1]))[0], rlz = rl ? (!s.exp && Math.abs(rl.a - cur) < 0.01 ? rl.b : s.exp && Math.abs(rl.b - cur) < 0.01 ? rl.a : null) : null, bz = rlz != null ? rlz : s.exp ? bomBigger(cur) : bomSmaller(cur, true), pick = s.exp ? (bz != null ? bz : bigger[0]) : bz != null && smaller.includes(bz) ? bz : smaller[0];
+        if (bz != null) title += ` <span class="wzt">${rlz != null ? '도면 표기' : '도면 BOM'}: ${nf(Math.max(cur, bz))} × ${nf(Math.min(cur, bz))} 레듀서</span>`;
+        if (s.exp) title += ' <span class="wzt">그림 모양: 진행 방향으로 커짐</span>';
+        body = `<div class="wzb">${smaller.map(v => btn('rs:' + v, nf(cur) + ' → ' + nf(v), v === pick ? 'on' : '')).join('')}${bigger.map(v => btn('rs:' + v, nf(cur) + ' → ' + nf(v) + ' (커짐)', v === pick ? 'on' : 'ghost')).join('')}</div>
         <div class="wzb">${btn('rt:conc', '동심 (CONC)', (s.rt || 'conc') === 'conc' ? 'on' : 'ghost')}${btn('rt:ecc', '편심 (ECC)', s.rt === 'ecc' ? 'on' : 'ghost')}${btn('rs:none', '레듀서 아님', 'ghost')}</div>`;
       } else if (q.phase === 'branch') {
         pts = [s._p];
         title = branchNote + '여기서 배관이 갈라집니다. 갈라지는 쪽 배관 크기는?';
-        const cur = npsAt(q.ri, q.si), lz = labelBranch(s.id), bz = lz != null && lz <= cur ? lz : bomSmaller(cur, false);
+        const cur = npsAt(q.ri, q.si), lz = labelBranch(s.id), bz = lz != null && lz <= cur ? lz : teeEqGuess(cur) ? cur : bomSmaller(cur, false);
         if (lz != null && lz <= cur) title += ` <span class="wzt wzto">도면의 가지 배관에 ${nf(lz)} 표기가 있습니다</span>`;
         else if (bz != null) title += ` <span class="wzt">도면 BOM에 ${nf(bz)} 자재가 있습니다</span>`;
         body = `<div class="wzb">${btn('br:' + cur, '같은 크기 (' + nf(cur) + ')', bz == null || Math.abs(bz - cur) < 0.01 ? 'on' : '')}${QS.filter(v => v < cur).reverse().map(v => btn('br:' + v, nf(v), v === bz ? 'on' : '')).join('')}${btn('br:none', '갈라지는 곳 아님', 'ghost')}</div>`;
@@ -976,8 +993,9 @@ RULES
         pts = [prev, s._p]; mode = 'seg';
         const what = { elbow: '꺾이는 곳', flange: '플랜지', valve: '밸브 중심', tee: '갈라지는 곳', tee_in: '만나는 곳', reducer: '레듀서', end: '배관 끝', equip: '장치 노즐', inst: '계기' }[s.t] || '다음 지점';
         const rlg = rollOf(q.ri, q.si);
-        const oc = s.ocr;
-        title = branchNote + `두 빨간 원 사이(→ ${what}) 길이는 몇 mm 인가요?` + (rlg ? ' <span class="wzt">비스듬한 구간 — 배관을 따라 잰 길이</span>' : '') + (oc ? ` <span class="wzt wzto">도면에서 읽은 값 <b>${oc.v}</b> (확신 ${oc.c}%)${oc.amb ? ' · 근처에 다른 숫자도 있음' : ''} — 맞으면 다음, 틀리면 고치세요</span>` : '');
+        const oc0 = s.ocr, rr = W.R.runs[q.ri], pv0 = q.si > 0 ? rr.steps[q.si - 1] : null, hf0 = x => x && x.t === 'valve' && x.f2f ? x.f2f.v / 2 : 0, adj = hf0(s) + hf0(pv0);
+        const oc = oc0 && adj ? Object.assign({}, oc0, { v: Math.round((+oc0.v + adj) * 10) / 10 }) : oc0;
+        title = branchNote + `두 빨간 원 사이(→ ${what}) 길이는 몇 mm 인가요?` + (rlg ? ' <span class="wzt">비스듬한 구간 — 배관을 따라 잰 길이</span>' : '') + (oc ? ` <span class="wzt wzto">도면에서 읽은 값 <b>${oc.v}</b>${adj ? ` (${oc0.v} + 밸브 면간 절반 ${adj})` : ''} (확신 ${oc.c}%)${oc.amb ? ' · 근처에 다른 숫자도 있음' : ''} — 맞으면 다음, 틀리면 고치세요</span>` : '');
         body = `<div class="row wzs"><input id="wzd" type="number" inputmode="numeric" placeholder="도면 치수 (예: ${s.d})" value="${oc ? oc.v : ''}" style="font-size:22px;width:300px"><button data-wz="len" class="pri big">다음 ▶</button>${btn('len:skip', '치수가 안 보임 (어림값 ' + s.d + ' 사용)', 'ghost')}</div>
         <div class="wzno"><span>파란 띠가 배관이 아닌가요?</span>${btn('cut', '✕ 이 구간은 배관이 아님 (점선·치수선 등)', 'warn')}</div>`;
       } else if (q.phase === 'end') {
@@ -1319,6 +1337,11 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
     return res;
   }
   async function wBuild() {
+    // 시작 끝 플랜지: 도면 BOM에 아직 안 쓴 블라인드가 있으면 시작 끝이 블라인드
+    { const r0 = W.R.runs[0], bm = W.bom; if (r0) { delete r0.startBlind; if (r0.startFl && bm && bm.rows) { const z = npsAt(0, 0), eq = a => a != null && Math.abs(+a - z) < 0.01;
+      const nb = bm.rows.filter(r => r.cat === 'BLIND FLANGE' && eq(r.size)).reduce((a, r) => a + (+r.qty || 0), 0);
+      const ub = W.R.runs.reduce((n, r, i) => n + r.steps.filter((x, j) => x.t === 'end' && x.end === 'blind' && eq(npsAt(i, j))).length, 0);
+      if (nb > ub) r0.startBlind = true; } } }
     const b = buildRoute(W.R, W.src); W.bErrs = b.errs || [];
     const tt = W.title || {}, me = { ln: W.R.line_no || tt.line_no || '', sht: tt.sht || null, of: tt.of || null };
     const ends = openEnds(W.R);
@@ -1400,7 +1423,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   function sizeLabels(w) {
     if (w._szl) return w._szl;
     const out = [], re = /(\d{1,2}-\d\/\d|\d\/\d|\d{1,2}(?="))"?(?:X(\d{1,2}-\d\/\d|\d\/\d|\d{1,2}(?=")))?/g;
-    const add = (t, p, c) => { const u = String(t).toUpperCase().replace(/[″”“]/g, '"').replace(/\s+/g, ''); if (/SHT|DWG|SEE|NO\.|REV|SCALE/.test(u)) return; let m; re.lastIndex = 0;
+    const add = (t, p, c) => { const u = String(t).toUpperCase().replace(/[″”“]/g, '"').replace(/(\d)\s+(\d\/\d)/g, '$1-$2').replace(/\s+/g, ''); // 1 1/2" → 1-1/2" if (/SHT|DWG|SEE|NO\.|REV|SCALE/.test(u)) return; let m; re.lastIndex = 0;
       while ((m = re.exec(u))) { const a = szN(m[1]), b = m[2] ? szN(m[2]) : null; if (!QS.includes(a) || (b != null && !QS.includes(b))) continue; out.push({ a, b, p, t: m[0], c }); } };
     (w.isoTxt || []).forEach(l => add(l.t, l.p, l.c));
     (w.words || []).forEach(x => add(x.t, [x.cx, x.cy], x.c));
@@ -1420,6 +1443,15 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     return out;
   }
   // 가지 배관 크기: 그 가지 구간 옆의 크기 표기 (레듀서 표기는 제외)
+  // 크기 표시가 없는 티: 도면 BOM의 축소 티 수만큼 이미 크기 표시가 붙은 티가 있고 같은 지름 티도 있으면 → 같은 지름
+  function teeEqGuess(cur) {
+    const bm = W.bom; if (!bm || !bm.rows) return false; const eq = (a, b) => Math.abs(+a - +b) < 0.01;
+    const rows = bm.rows.filter(r => r.cat === 'TEE' && eq(r.size, cur)); if (!rows.some(r => !(r.size2 && +r.size2 < cur))) return false;
+    if (bm.rows.some(r => /SWAGE|NIPPLE/.test(r.cat) && eq(r.size, cur))) return false; // 같은 지름 티 + 스웨지로 줄이는 가지 — 가지 크기는 따로 판단
+    const nr = rows.filter(r => r.size2 && +r.size2 < cur).reduce((a, r) => a + (+r.qty || 1), 0); if (!nr) return true;
+    const nl = W.R.runs.reduce((n, r, ri) => n + r.steps.filter((x, si) => x.t === 'tee' && x.id && eq(npsAt(ri, si), cur) && (() => { const z = labelBranch(x.id); return z != null && z < cur; })()).length, 0);
+    return nl >= nr;
+  }
   function labelBranch(tid) {
     const ri = W.R.runs.findIndex(r => r.start && r.start.tee === tid); if (ri < 0) return null;
     const ls = labelsOnSegs(W).filter(l => l.ri === ri && l.b == null).sort((x, y) => x.si - y.si || x.d - y.d);

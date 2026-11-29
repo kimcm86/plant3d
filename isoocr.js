@@ -37,8 +37,18 @@
   const VARS = [[-30, -0.577], [30, 0.577], [0, 0], [90, -0.577], [-90, 0.577], [-30, 0.577], [30, -0.577]];
 
   /* segs: [[a,b],...] 페이지 좌표(pt). region: [x0,y0,x1,y1] (생략하면 전체) */
+
+  /* ---------- 텍스트 층 모드: PDF에 진짜 글자가 있으면 OCR 대신 그대로 ---------- */
+  let TXT = null;
+  function setText(items) { TXT = items && items.length ? items : null; }
+  // 한 줄 글자를 단어로 나눠 단어마다 위치 (가로 글자 기준)
+  function txtWords(items) { const out = []; items.forEach(it => { const parts = it.t.split(/\s+/), n = it.t.length || 1; let k = 0; parts.forEach(pt => { const i0 = it.t.indexOf(pt, k); k = i0 + pt.length; const a = i0 / n, b = (i0 + pt.length) / n, x0 = it.x + it.u[0] * it.w * a, x1 = it.x + it.u[0] * it.w * b, ybase = it.y + it.u[1] * it.w * (a + b) / 2, y0 = ybase - it.h * .8, y1 = ybase + it.h * .15; out.push({ t: pt, c: 99, x0: Math.min(x0, x1), y0, x1: Math.max(x0, x1), y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 }); }); }); return out; }
+  const txtIn = r => TXT.filter(it => it.cx > r[0] && it.cx < r[2] && it.cy > r[1] && it.cy < r[3]).sort((p, q) => Math.abs(p.cy - q.cy) < 2 ? p.cx - q.cx : p.cy - q.cy);
   async function readNumbers(segs, page, opts) {
     opts = opts || {};
+    if (TXT) { const NEAR = opts.nearDist || 60, out = [];
+      TXT.forEach(it => { const t = it.t.replace(/[,\s]/g, ''); if (!/^[1-9]\d{0,5}$/.test(t)) return; const m = [it.cx, it.cy]; if (opts.near && opts.near.length && !opts.near.some(([p, q]) => segDist(m, p, q) < NEAR)) return; out.push({ v: +t, txt: t, c: 99, p: m, ang: it.ang, h: it.h, var: -1 }); });
+      return out; }
     const prog = opts.progress || (() => {});
     const MAXL = opts.maxStroke || 8, NEAR = opts.nearDist || 60;
     let T = segs.filter(q => !q.isFill).filter(([a, b]) => Math.hypot(b[0] - a[0], b[1] - a[1]) < MAXL);
@@ -98,7 +108,7 @@
         if (s.rollSeg && s.legA && da > 18) { const dl = Math.min(...s.legA.map(x => adiff(n.ang, x))); da = dl; off = true; } // 경사 구간: 배관을 따라 잰 치수가 우선, 없으면 빗금 삼각형 변 치수
         if (da > 18) return;                                  // 글자 방향이 배관 방향과 같아야 함
         const v = [n.p[0] - p0[0], n.p[1] - p0[1]], t = (v[0] * u[0] + v[1] * u[1]) / L, d = Math.abs(v[0] * u[1] - v[1] * u[0]);
-        if (t < -0.25 || t > 1.25 || d > 45) return;
+        if (t < -0.25 || t > 1.25 || d > 70) return;
         const sc = d + Math.abs(t - 0.5) * L * 0.35 + da * 0.4 - n.c * 0.05;
         cands.push({ ri, si, ni, sc, off });
       });
@@ -113,6 +123,18 @@
       const alt = cands.find(o => o.ri === c.ri && o.si === c.si && o.ni !== c.ni && nums[o.ni].v !== n.v && !used.has(o.ni));
       s.ocr = { v: n.v, c: n.c, p: n.p, h: n.h, amb: !!(alt && alt.sc - c.sc < 8), off: !!c.off };
     });
+    // 밸브 면간 치수(F-F): 밸브 자리에 놓인, 아직 안 쓴 짧은 치수 → 앞뒤 치수는 밸브 '면'까지 잰 것
+    route.runs.forEach(r => r.steps.forEach((s, si) => {
+      if (s.t !== 'valve' || !s._p) return; const p0 = si === 0 ? r._p0 : r.steps[si - 1]._p; if (!p0) return;
+      const L = Math.hypot(s._p[0] - p0[0], s._p[1] - p0[1]); if (L < 2) return;
+      const u = [(s._p[0] - p0[0]) / L, (s._p[1] - p0[1]) / L], sa = Math.atan2(u[1], u[0]) * 180 / Math.PI;
+      let best = null;
+      nums.forEach((n, ni) => { if (used.has(ni) || !(n.v >= 40 && n.v <= 3000)) return;
+        let q = Math.abs(((n.ang - sa) % 180 + 180) % 180); q = Math.min(q, 180 - q); if (q > 18) return;
+        const v = [n.p[0] - s._p[0], n.p[1] - s._p[1]], t = v[0] * u[0] + v[1] * u[1], d = Math.abs(v[0] * u[1] - v[1] * u[0]);
+        if (Math.abs(t) > 40 || d > 45) return; const sc = Math.abs(t) + d * .5; if (!best || sc < best.sc) best = { sc, ni }; });
+      if (best) { used.add(best.ni); const n = nums[best.ni]; s.f2f = { v: n.v, c: n.c, p: n.p }; }
+    }));
     return done.size;
   }
 
@@ -130,6 +152,7 @@
   // 페이지 전체 똑바른 글자 → 단어(페이지 좌표)
   async function readWords(segs, page, opts) {
     opts = opts || {};
+    if (TXT) return txtWords(TXT.filter(it => Math.abs(it.ang) < 3));
     const T = segs.filter(q => !q.isFill && isText(q)); if (!T.length) return [];
     const w = await getWorker(); await setP(w, '', 11);
     const K = Math.min(4, Math.sqrt(12e6 / (page.W * page.H)));
@@ -140,6 +163,7 @@
   }
   // 칸 하나만 크게 다시 읽기
   async function readCell(segs, rect, wl, K) {
+    if (TXT) { const L = txtIn(rect); return { t: L.map(x => x.t).join(' '), c: L.length ? 99 : 0, n: L.length }; }
     const T = segs.filter(q => !q.isFill && isText(q) && inRect(q, [rect[0] + 0.4, rect[1] + 0.4, rect[2] - 0.4, rect[3] - 0.4]));
     if (!T.length) return { t: '', c: 0, n: 0 };
     const xs = T.flatMap(([a, b]) => [a[0], b[0]]), ys = T.flatMap(([a, b]) => [a[1], b[1]]);
@@ -151,6 +175,7 @@
   }
   // 한 열(column)을 통째로 크게 그려 한 번에 읽고, 줄(row)마다 나눔
   async function readColumn(segs, x0, x1, ys, wl, K, lw, psm) {
+    if (TXT) return ys.slice(1).map((y, i) => { const L = txtIn([x0, ys[i], x1, y]); return { t: L.map(x => x.t).join(' '), c: L.length ? 99 : 0 }; });
     const y0 = ys[0], y1 = ys[ys.length - 1];
     const T = segs.filter(q => !q.isFill && isText(q) && inRect(q, [x0 + 0.4, y0 + 0.4, x1 - 0.4, y1 - 0.4]));
     const out = ys.slice(1).map(() => ({ t: '', c: 0 }));
@@ -171,7 +196,9 @@
     segs.forEach(q => { if (q.isFill) return; const [a, b] = q; const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 6) return;
       if (Math.abs(a[1] - b[1]) < 0.3) H.push({ y: (a[1] + b[1]) / 2, x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]) });
       else if (Math.abs(a[0] - b[0]) < 0.3) V.push({ x: (a[0] + b[0]) / 2, y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) }); });
-    return { H, V };
+    // 칸마다 따로 그린 표(사각형 여러 개) → 같은 줄 위에서 맞닿은 선분을 하나로 잇는다
+    const mg = (A, k, s0, s1) => { A.sort((p, q) => p[k] - q[k] || p[s0] - q[s0]); const out = []; A.forEach(l => { const c = out[out.length - 1]; if (c && Math.abs(l[k] - c[k]) < 0.4 && l[s0] <= c[s1] + 1.5) { if (l[s1] > c[s1]) c[s1] = l[s1]; } else out.push(Object.assign({}, l)); }); return out; };
+    return { H: mg(H, 'y', 'x0', 'x1'), V: mg(V, 'x', 'y0', 'y1') };
   }
   // 점(x,y)을 둘러싼 칸
   function cellAt(G, x, y) {
@@ -261,7 +288,7 @@
         const inC = (x, c) => x.cx > c[0] && x.cx < c[2] && x.cy > t && x.cy < b;
         const codeW = W1.filter(x => inC(x, cc)).sort((p, q) => p.x0 - q.x0).map(x => fixTxt(x.t)).join(' ');
         const descW = cd ? W1.filter(x => inC(x, [cd[0], 0, cd[2]])).sort((p, q) => p.x0 - q.x0).map(x => fixTxt(x.t)).join(' ') : '';
-        const hasInk = c => segs.some(q => !q.isFill && isText(q) && inRect(q, [c[0], t, c[2], b]));
+        const hasInk = c => TXT ? txtIn([c[0], t, c[2], b]).length > 0 : segs.some(q => !q.isFill && isText(q) && inRect(q, [c[0], t, c[2], b]));
         if (!hasInk(cc) && !hasInk(cs)) { if (++blank >= 2) break; continue; }
         blank = 0;
         const code = codeW || (await readCell(segs, [cc[0], t, cc[2], b], '', 8)).t;
@@ -270,7 +297,7 @@
         if (!q1.t && hasInk(cq)) q1 = await readCell(segs, [cq[0], t, cq[2], b], '0123456789.', 9);
         const cat = catOf(code, descW);
         let size = npsOf(s1.t), size2 = null;
-        const st = fixTxt(s1.t).toUpperCase().replace(/[" ]/g, '');
+        const st = fixTxt(s1.t).toUpperCase().replace(/(\d)\s+(\d\/\d)/g, '$1-$2').replace(/[" ]/g, ''); // 1 1/2" → 1-1/2
         if (cat === 'STUD/BOLT') { const m = st.match(/^(\d)\/(\d)/) || st.match(/^(\d)/); size = m ? (m[2] ? m[1] / m[2] : +m[1]) : null; }
         else if (cat === 'REDUCER' || /X/.test(st)) { const m = st.match(/^(\d+(?:-\d\/\d|\/\d)?)X?(\d+(?:-\d\/\d|\/\d)?)/); if (m) { size = npsOf(m[1]); size2 = npsOf(m[2]); } }
         rows.push({ code, cat, sizeTxt: s1.t, size, size2, qty: parseFloat(q1.t) || null, desc: descW, c: Math.min(s1.c, q1.c), rect: [x0, t, x1, b] });
@@ -301,13 +328,14 @@
       if (m && +m[1] <= +m[2] && +m[2] < 50) { out.sht = +m[1]; out.of = +m[2]; break; }
     }
     lab('area', /^AREA$/); lab('unit', /^UNIT$/); lab('wps', /^WPS$/);
-    if (out.line_no) { const m = out.line_no.match(/^(\d+(?:[-\s]\d+\/\d+|\/\d+)?)"/); if (m) out.nps = sizeNum(m[1] + '"'); }
+    if (out.line_no) { const m = out.line_no.match(/^(\d+(?:\.\d+|[-\s]\d+\/\d+|\/\d+)?)"/); if (m) out.nps = sizeNum(m[1] + '"'); }
     return out;
   }
 
   /* ---------- 다른 장으로 이어지는 표시 / 좌표 (아이소 방향 글자) ---------- */
   async function readIsoText(segs, page, opts) {
     opts = opts || {};
+    if (TXT) return TXT.map(it => ({ t: it.t, c: 99, p: [it.cx, it.cy], var: -1 }));
     const ML = opts.maxStroke || 12;
     const T = segs.filter(q => !q.isFill && Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) < ML); if (!T.length) return [];
     const w = await getWorker(); await setP(w, opts.wl || '', 11);
@@ -378,5 +406,5 @@
     await setP(w, '0123456789', 11);
     return res;
   }
-  window.P3DOCR = { readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
+  window.P3DOCR = { setText, readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
 })();
