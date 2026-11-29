@@ -109,7 +109,9 @@
         if (da > 18) return;                                  // 글자 방향이 배관 방향과 같아야 함
         const v = [n.p[0] - p0[0], n.p[1] - p0[1]], t = (v[0] * u[0] + v[1] * u[1]) / L, d = Math.abs(v[0] * u[1] - v[1] * u[0]);
         if (t < -0.25 || t > 1.25 || d > 70) return;
-        const sc = d + Math.abs(t - 0.5) * L * 0.35 + da * 0.4 - n.c * 0.05;
+        // 밸브 자리 바로 위의 숫자는 그 밸브의 면간(F-F) 치수일 가능성이 큼 → 앞뒤 구간 치수 후보에서 뒤로
+        const pv = si > 0 ? r.steps[si - 1] : null, ffP = (s.t === "valve" && Math.abs(t - 1) * L < 25 ? 25 : 0) + (pv && pv.t === "valve" && Math.abs(t) * L < 25 ? 25 : 0);
+        const sc = d + Math.abs(t - 0.5) * L * 0.35 + da * 0.4 - n.c * 0.05 + ffP;
         cands.push({ ri, si, ni, sc, off });
       });
     }));

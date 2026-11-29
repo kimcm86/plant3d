@@ -327,12 +327,14 @@
       const lo = Math.min(c.s, v.s) + 1, hi = Math.max(c.s, v.s) - 1;
       if (dots.some(d => { const sp = onLine(l, d, 1.5); return sp != null && sp > lo && sp < hi; })) return;
       c._drop = true; v.flg = true; (v.abs = v.abs || []).push(c.s); }));
+      // 양쪽 플랜지 표시가 다 있으면 그 가운데가 밸브 중심 (기호 모양에 따라 잡힌 중심이 몇 pt 어긋날 수 있음)
+      F.filter(f => f.t === 'valve' && (f.abs || []).length === 2 && (f.abs[0] - f.s) * (f.abs[1] - f.s) < 0).forEach(v => { v.s = (v.abs[0] + v.abs[1]) / 2; });
       l.feats = F.filter(f => !f._drop); });
     // 배관 끝 바로 앞의 플랜지 표시(끝까지 짧은 토막 = 블라인드 두께·노즐 면): 이음이 아니라 끝 플랜지
     pipes.forEach(l => { if (!(l.feats || []).length) return;
       [[l.s0, l.a], [l.s1, l.b]].forEach(([se, ep]) => {
         if (pipes.some(m => m !== l && ([m.a, m.b].some(e => dist(e, ep) < 6) || onL(m, ep, 2.5)))) return;
-        const f = l.feats.filter(x => x.t === 'flange' && Math.abs(x.s - se) < 30).sort((p, q) => Math.abs(p.s - se) - Math.abs(q.s - se))[0]; if (!f) return;
+        const f = l.feats.filter(x => x.t === 'flange' && Math.abs(x.s - se) < 60).sort((p, q) => Math.abs(p.s - se) - Math.abs(q.s - se))[0]; if (!f) return;
         const lo = Math.min(f.s, se) + 1, hi = Math.max(f.s, se) - 1;
         if (dots.some(d => { const sp = onLine(l, d, 1.5); return sp != null && sp > lo && sp < hi; })) return;
         l.feats = l.feats.filter(x => x !== f); (l.endFl = l.endFl || []).push(ep); l.endStub = true;
