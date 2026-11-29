@@ -11,3 +11,4 @@ tests/**/*.jsonl
 tests/**/*.log
 dev/out/
 node_modules
+/*.png
