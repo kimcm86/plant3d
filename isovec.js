@@ -140,7 +140,10 @@
     cand.forEach(l => { const k = l.ax + '|' + Math.round(l.off / 0.5); (gk[k] = gk[k] || []).push(l); });
     // 틈 안에 기호(밸브 등) 획이 있는가: 배관을 가로지르는 짧은 선 2개 이상
     const symS = segs.filter(q => !q.isFill).map(([a, b]) => ({ m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], len: dist(a, b), ang: deg(b[0] - a[0], b[1] - a[1]) })).filter(q => q.len > 1.5 && q.len < 16);
-    const symGap = (l, g0, g1) => symS.filter(q => { const s = q.m[0] * l.u[0] + q.m[1] * l.u[1], o = q.m[0] * l.n[0] + q.m[1] * l.n[1]; return s > g0 - 1 && s < g1 + 1 && Math.abs(o - l.off) < 7 && angDiff(q.ang, LINES.find(x => x[0] === l.ax)[1]) > 20; }).map(q => q.m[0] * l.u[0] + q.m[1] * l.u[1]).sort((x, y) => x - y).some((v, i, A) => i > 0 && v - A[0] > 1.5); // 위치가 다른 획 2개 이상(플랜지 면·밸브) — 한 줄로 지나가는 배관과 구별
+    const symGap = (l, g0, g1) => { const Q = symS.filter(q => { const s = q.m[0] * l.u[0] + q.m[1] * l.u[1], o = q.m[0] * l.n[0] + q.m[1] * l.n[1]; return s > g0 - 1 && s < g1 + 1 && Math.abs(o - l.off) < 7 && angDiff(q.ang, LINES.find(x => x[0] === l.ax)[1]) > 20; });
+      if (!Q.map(q => q.m[0] * l.u[0] + q.m[1] * l.u[1]).sort((x, y) => x - y).some((v, i, A) => i > 0 && v - A[0] > 1.5)) return false; // 위치가 다른 획 2개 이상
+      // 밸브 기호에는 비스듬한(아이소 축이 아닌) 획이 있다. 축 방향 획뿐인 긴 틈 = 끝 플랜지 표시 + 지나가는 기존 배관(점선) 토막 → 잇지 않음
+      return g1 - g0 < 8 || Q.some(q => LINES.every(x => angDiff(q.ang, x[1]) > 8)); };
     // 틈을 다른 선이 지나가면(앞뒤로 엇갈려 그린 곳) 같은 배관으로 이음
     const passGap = (l, g0, g1) => g1 - g0 < 10 && segs.some(([a, b]) => { if (dist(a, b) < 6) return false; const ang = deg(b[0] - a[0], b[1] - a[1]); if (angDiff(ang, LINES.find(x => x[0] === l.ax)[1]) < 20) return false;
       const oa = a[0] * l.n[0] + a[1] * l.n[1] - l.off, ob = b[0] * l.n[0] + b[1] * l.n[1] - l.off; if (oa * ob >= 0 || Math.min(Math.abs(oa), Math.abs(ob)) < 2) return false;
