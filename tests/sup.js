@@ -1,0 +1,11 @@
+const {chromium}=require('playwright');
+const R={line_no:'4"-P-3001-A1A',nps:4,cls:150,runs:[{id:'R1',start:'origin',dir:'+X',nps:4,steps:[{t:'elbow',d:6000,to:'+Y'},{t:'end',d:1500,end:'open'}]}]};
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1400,height:900},deviceScaleFactor:2});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.goto((process.env.URL||'http://localhost:8766/'));await p.waitForTimeout(1200);await p.fill('#jnm','sup');await p.click('#jgo');await p.waitForTimeout(500);
+const info=await p.evaluate(R=>{const m=P3DX.buildRoute(R,'t');const objs=m.objs||m;const pipes=objs.filter(o=>o.type==='pipe');const h=pipes.find(o=>o.axis==='+X'||o.axis==='-X');
+ let id=Math.max(...objs.map(o=>+o.id||0))+1;const ks=['tpost','trunnion','anchor','spring','shoe','dummy'];
+ ks.forEach((k,i)=>{const t=k==='dummy'?h.len-50:600+i*1000;objs.push({id:id++,type:'support',sk:k,host:h.id,nps:4,axis:h.axis,ln:h.ln||'',tag:'SP-'+(i+1),pos:[h.pos[0]+t,h.pos[1],h.pos[2]],h:({tpost:1500,trunnion:300,spring:700,dummy:300})[k]||100,status:'미착수',note:''})});
+ P3D.loadModel(Array.isArray(m)?objs:Object.assign(m,{objs}));return {n:P3D.getObjs().length,sup:P3D.getObjs().filter(o=>o.type==='support').map(o=>o.sk+':'+o.host)}},R);
+console.log(JSON.stringify(info));
+await p.waitForTimeout(1500);await p.screenshot({path:'sup3d.png',clip:{x:640,y:380,width:400,height:300}});const sv=await p.evaluate(()=>P3D._isoSVGs()[0]);const q=await b.newPage({viewport:{width:1190,height:842}});await q.setContent(`<html><body style="margin:0">${sv}</body></html>`);await q.screenshot({path:'supiso.png',clip:{x:0,y:40,width:800,height:620}});
+const bom=await p.evaluate(()=>[...document.querySelectorAll('body')].length);console.log('errs',errs);await b.close()})();

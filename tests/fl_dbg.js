@@ -1,0 +1,14 @@
+const {chromium}=require('playwright');const T=''+require('path').resolve(process.env.T_DIR||'t')+'/';
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1400,height:900}});const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(/F2F|BEG/.test(m.text()))console.log(m.text())});
+await p.goto((process.env.URL||'http://localhost:8766/'));await p.waitForTimeout(1500);await p.fill('#jnm','dbg');await p.click('#jgo');await p.waitForTimeout(300);
+await p.evaluate(()=>document.getElementById('bat').click());
+const fs=(process.env.FS||'h1').split(',');
+await p.setInputFiles('#attin',fs.map(f=>T+f+'.pdf'));await p.waitForTimeout(1500);
+await p.evaluate(()=>P3DX.batchPick());await p.waitForTimeout(500);await p.click('[data-bt=go]');
+await p.waitForFunction(()=>{const B=P3DX._B();return B&&!B.run},null,{timeout:900000,polling:1000});
+const r=await p.evaluate(()=>{const B=P3DX._B();return B.list.map(it=>{const w=it.W;
+ const steps=w.R.runs.map((r,ri)=>r.steps.map((s,si)=>`${ri+1}-${si+1}:${s.t}${s.vk?'/'+s.vk:''}${s.end?"/end="+s.end+"/g="+s.guess+"/tk="+s.flTick:""}/d=${s.d}/o=${s.ocr?s.ocr.v:"-"}/f=${s.f2f?s.f2f.v:"-"}${s.sym?'/sym='+s.sym:''}`).join(' ')).join(' | ');
+ const objs={};P3D.getObjs().filter(o=>w.built.includes(o.id)).forEach(o=>{const k=o.kind+(o.type?'/'+o.type:'')+' '+o.nps;objs[k]=(objs[k]||0)+1});
+ const bom=w.bom?w.bom.rows.map(x=>x.cat+' '+x.nps+' x'+x.qty+' | '+(x.desc||'').slice(0,50)):[];
+ return {nums:(w.nums||[]).map(n=>n.v+"@"+Math.round(n.p[0])+","+Math.round(n.p[1])+"/"+Math.round(n.ang)),rv:(w.rv||[]).map(f=>f.lv+" "+f.cat+" "+(f.at||"")+" "+f.msg),acc:it.acc&&it.acc.bom&&it.acc.bom.bad,flags:it.flags.map(f=>f.at+" "+f.why),start:w.R.runs.map(r=>r.startFl),name:it.name,steps,objs,bom,marks:(w.R.marks||[]).length, ends:w.R.runs.map(r=>[r.a&&r.a.end,r.b&&r.b.end])}})});
+require("fs").writeFileSync("dbg.json",JSON.stringify(r));console.log("errs",errs);await b.close()})();

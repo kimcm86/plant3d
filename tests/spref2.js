@@ -1,0 +1,16 @@
+const {chromium}=require('playwright');
+const R={line_no:'4"-P-3002-A1A',nps:4,cls:150,runs:[{id:'R1',start:'origin',dir:'+Y',nps:4,steps:[{t:'elbow',d:1500,to:'+X'},{t:'flange',d:2000},{t:'valve',d:1500,vt:'gate',conn:'flg'},{t:'elbow',d:2500,to:'+Y'},{t:'end',d:1000,end:'open'}]}]};
+(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1400,height:900}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
+await p.goto((process.env.URL||'http://localhost:8766/'));await p.waitForTimeout(1200);await p.fill('#jnm','spref');await p.click('#jgo');await p.waitForTimeout(500);
+await p.evaluate(R=>P3D.loadModel(P3DX.buildRoute(R,'t')),R);await p.waitForTimeout(800);
+console.log(await p.evaluate(()=>P3D.getObjs().map(o=>o.tag+(o.type==='pipe'?'['+o.pos.map(Math.round)+' '+o.axis+' '+Math.round(o.len)+']':'@'+o.pos.map(Math.round))).join(' ')));
+const pid=await p.evaluate(()=>P3D.getObjs().filter(o=>o.type==='pipe'&&o.axis==='+X')[0].id);
+const sc=await p.evaluate(id=>P3D._scr(id),pid);await p.mouse.click(sc[0],sc[1]);await p.waitForTimeout(400);
+await p.click('[data-t="support"]');await p.waitForTimeout(500);
+const opts=await p.evaluate(()=>[...document.querySelectorAll('#spref option')].map(o=>o.value+'='+o.textContent));console.log(opts.join('\n'));
+const v=opts.find(o=>/엘보/.test(o)).split('=')[0];await p.selectOption('#spref',v);await p.fill('#spd','1200');await p.click('[data-spgo]');await p.waitForTimeout(400);
+console.log(await p.evaluate(()=>{const o=P3D.getObjs().find(x=>x.type==='support');return JSON.stringify(o.pos)+' '+(([...document.querySelectorAll('#props .mut')].find(x=>/지금 위치/.test(x.textContent))||{}).textContent)}));
+await p.fill('#spd','300');await p.selectOption('#spref',opts.find(o=>/밸브 중심 → 서/.test(o)).split('=')[0]);await p.click('[data-spgo]');await p.waitForTimeout(400);
+console.log(await p.evaluate(()=>JSON.stringify(P3D.getObjs().find(x=>x.type==='support').pos)+' | '+document.getElementById('hint').textContent));
+await p.screenshot({path:'spref.png',clip:{x:1120,y:50,width:280,height:760}});
+console.log('errs',errs);await b.close()})();

@@ -2,3 +2,12 @@
 *.p3d.json
 *.pdf
 *.dwg
+# 시험 도면(고객사 자료) · 시험 결과물
+t/
+tests/**/pdf/
+tests/**/*.png
+tests/**/*.json
+tests/**/*.jsonl
+tests/**/*.log
+dev/out/
+node_modules
