@@ -19,8 +19,9 @@ function compare(A,B){ // A 원본, B 변환
  const ok=TY.every(t=>res.cnt[t][0]===res.cnt[t][1])&&res.pos.matched===res.pos.orig&&res.pos.recon===res.pos.orig;
  const lenOk=Object.values(res.len).every(([a,b])=>Math.abs(a-b)<=Math.max(30,a*.01));res.ok=ok&&lenOk;res.lenOk=lenOk;return res}
 (async()=>{const b=await chromium.launch();let ctx,p,pp;const fresh=async()=>{if(ctx)await ctx.close();ctx=await b.newContext({viewport:{width:1400,height:900}});p=await ctx.newPage();pp=await ctx.newPage();p.on('pageerror',e=>(p._errs=p._errs||[]).push(e.message))};await fresh();
- for(let n=N0;n<=N1;n++){const level=LV?+LV:(n%10<2?1:n%10<4?2:n%10<7?3:4);const R=gen(n,level),t0=Date.now();const rec={n,level,line:R.line_no};
-  try{if((n-N0)%15===0&&n!==N0)await fresh();p._errs=[];
+ const NL=process.env.NS?process.env.NS.split(',').map(Number):Array.from({length:N1-N0+1},(_,i)=>N0+i); /* NS=7,9,19 처럼 번호 골라 돌리기 */
+ for(const n of NL){const level=LV?+LV:(n%10<2?1:n%10<4?2:n%10<7?3:4);const R=gen(n,level),t0=Date.now();const rec={n,level,line:R.line_no};
+  try{if(NL.indexOf(n)%15===0&&n!==NL[0])await fresh();p._errs=[];
    await p.goto((process.env.URL||'http://localhost:8766/'));await p.waitForTimeout(900);await p.fill('#jnm','src'+n);await p.click('#jgo');await p.waitForTimeout(500);
    const A=await p.evaluate(R=>{const m=P3DX.buildRoute(R,'t');P3D.loadModel(m);const o=P3D.getObjs();o.forEach(x=>{try{const pp=P3D._ports(x.id);if(x.type==="elbow"){const c=P3D._cpts(x.id);x._c=c&&c.length===3?c[1]:null}if(!x._c&&pp&&pp.length){x._c=[0,1,2].map(i=>pp.reduce((a,q)=>a+q.p[i],0)/pp.length);if(x.type==='tee'&&pp.length===3)x._c=[0,1,2].map(i=>(pp[0].p[i]+pp[2].p[i])/2)}}catch(e){}});return {objs:JSON.parse(JSON.stringify(o)),errs:(m.errs||[]).map(e=>e.msg)}},R);
    rec.buildErrs=A.errs;const SA=snap(A.objs);

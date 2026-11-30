@@ -134,7 +134,7 @@
       nums.forEach((n, ni) => { if (used.has(ni) || !(n.v >= 40 && n.v <= 3000)) return;
         let q = Math.abs(((n.ang - sa) % 180 + 180) % 180); q = Math.min(q, 180 - q); if (q > 18) return;
         const v = [n.p[0] - s._p[0], n.p[1] - s._p[1]], t = v[0] * u[0] + v[1] * u[1], d = Math.abs(v[0] * u[1] - v[1] * u[0]);
-        if (Math.abs(t) > 40 || d > 45) return; const sc = Math.abs(t) + d * .5; if (!best || sc < best.sc) best = { sc, ni }; });
+        if (Math.abs(t) > 85 || d > 70) return; /* 치수선은 배관에서 띄워 그림 — 다른 치수 찾기와 같은 70pt */ /* 짧은 면간 치수는 글자를 치수선 밖으로 빼 쓰는 일이 많음 → 85pt까지, 멀수록 감점 */ const sc = Math.abs(t) + d * .5 + (Math.abs(t) > 40 ? 25 : 0); if (!best || sc < best.sc) best = { sc, ni }; });
       if (best) { used.add(best.ni); const n = nums[best.ni]; s.f2f = { v: n.v, c: n.c, p: n.p }; }
     }));
     return done.size;
