@@ -245,9 +245,9 @@ RULES
               const g = wafer ? 0 : h;
               const f1 = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, -g - h)), axis: neg(d) }, pr));
               pipeTo(add3(f1.pos, neg(d), f1.len), si);
-              const nx = r.steps[si + 1], tie = nx && nx.t === 'end' && nx.vTie; /* 밸브 면이 라인 끝(기존 배관·다음 장의 플랜지와 맞댐) → 바깥 플랜지는 기존 것 */
-              const f2 = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, v.len + g + h)), axis: d }, pr, tie ? { ext: true } : {}));
-              st.cur = add3(f2.pos, d, f2.len);
+              const nx = r.steps[si + 1], tie = nx && nx.t === 'end' && nx.vTie; /* 밸브 면이 라인 끝: 블라인드면 밸브에 바로 블라인드, 아니면 맞대는 플랜지는 기존(점선) 것 */
+              if (tie && (nx.end || 'flange') === 'blind') { const bl = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, v.len + g + h)), axis: d }, pr, { kind: 'bl' })); bl.len = P.dflen(bl); st.cur = add3(v.pos, d, v.len); }
+              else { const f2 = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, v.len + g + h)), axis: d }, pr, tie ? { ex: true } : {})); st.cur = add3(f2.pos, d, f2.len); }
             } else { pipeTo(v.pos, si); st.cur = add3(v.pos, d, v.len); }
             st.cen = C; break;
           }
