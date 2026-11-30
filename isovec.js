@@ -679,8 +679,21 @@
     return { snaps, page: { W: pg.W, H: pg.H }, stats: { segs: pg.segs.length, fills: pg.fills.length, dots: A.dots.length, arrows: A.arrows.length, pipes: A.pipes.length, txt: txt.length }, txt, pipes: A.pipes.map(l => ({ a: l.a, b: l.b, ax: l.ax, feats: (l.feats || []).map(f => ({ t: f.t, p: A.P(l, f.s) })) })), dots: A.dots, route, _A: A, _mm: mm, _pg: pg };
   }
 
+  /* 라인 클래스 경계(스펙 브레이크) 표시: 선 끝에 'Y'(⋎) 갈래가 달린 선 — 양옆에 두 클래스(예: AB34N | AB14N)를 적음.
+     이 선 둘레 글자는 치수가 아니고(라벨 글자를 숫자로 잘못 읽지 않게), 선 자체도 배관·보조선이 아님 */
+  function specBreaks(segs) {
+    const S = segs.filter(q => !q.isFill).map(([a, b]) => ({ a, b, len: dist(a, b) }));
+    const L = S.filter(q => q.len >= 10 && q.len <= 80), sh = S.filter(q => q.len >= 2.5 && q.len <= 8), out = [];
+    L.forEach(l => [[l.a, l.b], [l.b, l.a]].forEach(([q, o]) => {
+      const u = [(q[0] - o[0]) / l.len, (q[1] - o[1]) / l.len];
+      const legs = sh.map(m => { const st = dist(m.a, q) < 0.6 ? m.a : dist(m.b, q) < 0.6 ? m.b : null; if (!st) return null; const en = st === m.a ? m.b : m.a, v = [(en[0] - q[0]) / m.len, (en[1] - q[1]) / m.len];
+        const c = v[0] * u[0] + v[1] * u[1], side = Math.sign(u[0] * v[1] - u[1] * v[0]), ang = Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI; return ang >= 12 && ang <= 50 ? side : null; }).filter(x => x);
+      if (legs.includes(1) && legs.includes(-1) && !out.some(z => dist(z.q, q) < 2)) out.push({ a: o, b: q, q });
+    }));
+    return out.map(z => ({ a: z.a, b: z.b }));
+  }
   const reroute = (res, opt) => toRoute(res._A, res._mm, opt);
-  const API = { extract, readPage, analyze, toRoute, reroute, AX };
+  const API = { extract, readPage, analyze, toRoute, reroute, AX, specBreaks };
   API._skDbg = () => (findSkews.dbg || []).concat(rollPlane.dbg || []);
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.P3DVEC = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -896,7 +896,10 @@ RULES
       }
       // 2) 치수 숫자
       const near = (w0.ext.pipes || []).map(l => [l.a, l.b]);
-      const nums = await O.readNumbers(segs, page, { near, progress: say });
+      let nums = await O.readNumbers(segs, page, { near, progress: say });
+      /* 라인 클래스 경계 표시(⋎ 달린 선) 둘레의 숫자 = 'AB14N' 같은 클래스 글자를 잘못 읽은 것 → 치수에서 뺌 */
+      try { const sb = window.P3DVEC.specBreaks ? window.P3DVEC.specBreaks(segs) : []; w0.specBreaks = sb;
+        if (sb.length) nums = nums.filter(n => !sb.some(z => { const L = Math.hypot(z.b[0] - z.a[0], z.b[1] - z.a[1]) || 1, u = [(z.b[0] - z.a[0]) / L, (z.b[1] - z.a[1]) / L], v = [n.p[0] - z.a[0], n.p[1] - z.a[1]], t = v[0] * u[0] + v[1] * u[1], d = Math.abs(v[0] * u[1] - v[1] * u[0]); return t > -12 && t < L + 12 && d < 14; })); } catch (e) { }
       w0.nums = nums;
       if (W === w0) {
         O.assign(W.R, nums, W.ext && W.ext._A && W.ext._A.arrows);
