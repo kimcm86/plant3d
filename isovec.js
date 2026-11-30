@@ -196,6 +196,8 @@
       const dotAt = p => dots.some(d => dist(d, p) < 3.5);
       const okE = e => bridged.some((m, j) => keep[j] && m.ax !== l.ax && (onL(m, e, 1.0) || [m.a, m.b].some(f => dist(e, f) < 1.2 || (dist(e, f) < 3.5 && dotAt(f)))));
       if (okE(l.a) && okE(l.b)) keep[i] = true;
+      /* 한쪽 끝은 배관에 닿고(티) 선 위에 용접점이 있으면 배관 — 끝이 플랜지·기존 배관(점선)으로 이어지는 짧은 가지 (밸브 기호 획이 가로질러도) */
+      else if (l.len >= 8 && (okE(l.a) || okE(l.b)) && !(l.dim || l.ext) && dots.some(d => onL(l, d, 1.1))) keep[i] = true;
     });
     // 작은 묶음(로고·기호 안의 선)은 제외: 연결된 배관 길이 합이 60pt 미만
     const cid = new Array(N).fill(-1); let nc = 0;
@@ -278,8 +280,9 @@
       if (!own.length) return; const l = own[0], sv = Math.min(l.s1 - 0.6, Math.max(l.s0 + 0.6, onPipe(l, p)));
       l.feats = (l.feats || []).filter(f => Math.abs(f.s - sv) > 9); // 밸브 양옆 플랜지 표시는 밸브(플랜지형)에 포함
       l.feats.push({ t: 'valve', s: sv, vt: 'gate', iso: true }); l.feats.sort((x, y) => x.s - y.s);
-      own.slice(1).forEach(m => { if (m.len < 30 && m.ax !== l.ax) drop.add(m); });
-      pipes.forEach(m => { if (m === l || m.len >= 30 || m.ax === l.ax) return; // 밸브 기호 안을 지나는 짧은 선 = 핸들 축
+      const hasDot = m => dots.some(d => onLine(m, d, 1.1) != null); /* 용접점이 올라앉은 선은 핸들 축이 아니라 배관 */
+      own.slice(1).forEach(m => { if (m.len < 30 && m.ax !== l.ax && !hasDot(m)) drop.add(m); });
+      pipes.forEach(m => { if (m === l || m.len >= 30 || m.ax === l.ax || hasDot(m)) return; // 밸브 기호 안을 지나는 짧은 선 = 핸들 축
         const xi = isect(l, m); if (xi && dist(xi.X, p) < 9 && xi.sm > m.s0 - 2 && xi.sm < m.s1 + 2) drop.add(m); });
     });
     for (let i = pipes.length - 1; i >= 0; i--) if (drop.has(pipes[i])) pipes.splice(i, 1);

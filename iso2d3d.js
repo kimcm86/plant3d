@@ -1194,6 +1194,20 @@ RULES
       localStorage.setItem(SYMK, JSON.stringify(L));
     } catch (e) { }
   }
+  /* 첨부 목록에서 언제든: 이 도면으로 만든 3D를 다시 ISO로 그려 원본과 나란히 (변환을 마친 뒤 창을 닫아도 다시 볼 수 있게) */
+  async function compareFile(fid) {
+    const f = (await P.fAll()).find(x => x.id === fid); if (!f) return;
+    const made = P.getObjs().filter(o => o.src === 'iso:' + fid);
+    if (!made.length) { P.ov('원본 ↔ 다시 만든 ISO — ' + f.name, `<div class="wz"><p>이 도면으로 만든 3D가 지금 작업에 없습니다. 먼저 <b>3D로 바꾸기</b>를 해 주세요.</p><div class="row wzft"><button data-att="back">← 첨부 목록</button></div></div>`); $('iso3').hidden = true; $('isop').hidden = true; return; }
+    P.showIso(made[0].id);
+    const sv = document.querySelector('#isob svg'), svg = sv ? sv.outerHTML : '<p class="mut">ISO를 만들지 못했습니다.</p>';
+    const cv = document.createElement('canvas'); await P.drawFile(f, cv, 3200); const img = cv.toDataURL('image/png');
+    P.ov('원본 ↔ 다시 만든 ISO — ' + f.name, `<div class="wzcmp"><div class="row wzft" style="margin:0 0 8px;border:0;padding:0"><button data-att="back">← 첨부 목록</button><button id="cmpiso2">ISO 화면에서 고치기·인쇄</button><span class="mut">그림을 누르면 크게 봅니다.</span></div>
+<div class="cmpg"><figure><figcaption>원본 도면 (PDF)</figcaption><img src="${img}" alt="원본"></figure><figure><figcaption>3D에서 다시 만든 ISO</figcaption>${svg}</figure></div></div>`);
+    $('iso3').hidden = true; $('isop').hidden = true;
+    const b = $('cmpiso2'); if (b) b.onclick = () => P.showIso(made[0].id);
+    document.querySelectorAll('.cmpg figure').forEach(g => g.onclick = () => g.classList.toggle('big'));
+  }
   /* ---------- ⑫ 원본 도면 ↔ 다시 만든 ISO 나란히 ---------- */
   function wCompare() {
     if (!W.built || !W.built.length) return;
@@ -1836,5 +1850,5 @@ ${fs.length ? `<div class="bt-sum"><div><b>${fs.length}</b><span>도면</span></
 @media(max-width:760px){#iso .btt th:nth-child(5),#iso .btt td:nth-child(5),#iso .btt th:nth-child(6),#iso .btt td:nth-child(6){display:none}}`;
   document.head.appendChild(bcss);
 
-  window.P3DX = { _wz: () => W, _B: () => B, batchPick, accReport, wizard, convert, table, settings, manual, buildRoute, SYS, _aiRead: aiRead, _tiles: tiles };
+  window.P3DX = { compareFile, _wz: () => W, _B: () => B, batchPick, accReport, wizard, convert, table, settings, manual, buildRoute, SYS, _aiRead: aiRead, _tiles: tiles };
 })();
