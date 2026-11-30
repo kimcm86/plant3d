@@ -91,6 +91,11 @@ RULES
 - Answer: first a short Korean summary (3–5 lines), then exactly ONE \`\`\`json block containing the object. Nothing after it.`;
 
   /* ---------------- 경로표 → 3D 부품 ---------------- */
+  /* 플랜지 종류(WN/SW/SO…)를 크기별로: R.fkBy[크기] (도면 BOM에서 읽음) → R.fk(사용자가 정한 이 도면 전체) → 관례(1-1/2" 이하 SW, 그 위 WN) */
+  const FKW = { WN: 'wn', 'WELD NECK': 'wn', WELDNECK: 'wn', SW: 'sw', SOCKET: 'sw', SO: 'so', 'SLIP ON': 'so', SLIPON: 'so', LJ: 'lj', 'LAP JOINT': 'lj', THD: 'th', THREAD: 'th', SCRD: 'th', NPT: 'th' };
+  function fkOf(R, n) { n = +n; const by = R && R.fkBy || {}; const k = Object.keys(by).find(z => Math.abs(+z - n) < 0.01); if (k) return by[k]; if (R && R.fk) return R.fk; return n <= 1.5 ? 'sw' : 'wn'; }
+  function fkFromBom(bom) { const by = {}; ((bom && bom.rows) || []).forEach(x => { if (!/FLANGE/i.test(x.cat || '') || /BLIND|ORIFICE|SPECTACLE/i.test((x.cat || '') + ' ' + (x.desc || ''))) return; const d = ' ' + (x.desc || '').toUpperCase().replace(/[-_.,/]/g, ' ') + ' ';
+      let k = null; for (const w of Object.keys(FKW)) if (new RegExp('\\s' + w + '\\s').test(d)) { k = FKW[w]; break; } if (k && x.size) by[+x.size] = k; }); return by; }
   function buildRoute(R, src) {
     const out = [], errs = [], cnt = {};
     let id = 1;
@@ -166,10 +171,10 @@ RULES
       r._c0 = P0.slice(); r._d0 = dir; r._nps0 = nps; // 3D 위치 기록 (장 잇기·좌표 맞춤용)
       if (s.equip || s.nozzle) {
         if (s.equip) placeEquip(s.equip, P0, dir, nps, ri, -1);
-        const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: 'wn', face: 'RF' });
+        const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: fkOf(R, nps), face: 'RF' });
         st.cur = add3(f.pos, dir, f.len);
       } else if (r.startFl && !(r.startInlT && r.startInlT.length) && !r.startVTie) { // 시작 끝의 플랜지 (다른 장·장치와 맞대는 면)
-        const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: 'wn', face: 'RF', ext: !r.startBlind });
+        const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: fkOf(R, nps), face: 'RF', ext: !r.startBlind });
         st.cur = add3(f.pos, dir, f.len);
         if (r.startBlind) { const g = mk('flange', { pos: R1(add3(P0, dir, -P.HGx(+R.cls || 150, 'RF', nps))), axis: neg(dir), nps, kind: 'bl', face: 'RF' }); g.len = P.dflen(g); } // 시작 끝 블라인드
       }
@@ -180,7 +185,7 @@ RULES
         if (L > 0.5) mk('pipe', { pos: st.cur, axis: st.dir, len: Math.round(L * 10) / 10, nps: st.nps });
       };
       const flangePair = (J, d, kind2) => {
-        const pr = { nps: st.nps, kind: 'wn', face: 'RF' }, h = P.HGx(+R.cls || 150, 'RF', st.nps);
+        const pr = { nps: st.nps, kind: fkOf(R, st.nps), face: 'RF' }, h = P.HGx(+R.cls || 150, 'RF', st.nps);
         const f1 = mk('flange', Object.assign({ pos: [0, 0, 0], axis: neg(d) }, pr));
         f1.pos = R1(add3(J, d, -h));
         const back = add3(f1.pos, neg(d), f1.len);
@@ -191,11 +196,11 @@ RULES
       /* 끝 너머 인라인 부품(스트레이너·스웨지 등): 바깥 면 F에서 안쪽으로 놓고, 배관이 닿을 안쪽 점·크기를 돌려줌. dOut = 바깥 방향, L = 안→밖 순서 */
       const layInl = (F, dOut, L, nIn) => {
         const cls = +R.cls || 150, nOut = L.reduce((z, x) => x.t === 'reducer' ? +x.n2 : z, nIn), h = P.HGx(cls, 'RF', nOut);
-        const f0 = mk('flange', { pos: R1(add3(F, dOut, -h)), axis: neg(dOut), nps: nOut, kind: 'wn', face: 'RF', ext: true });
+        const f0 = mk('flange', { pos: R1(add3(F, dOut, -h)), axis: neg(dOut), nps: nOut, kind: fkOf(R, nOut), face: 'RF', ext: true });
         let cur = add3(f0.pos, neg(dOut), f0.len), cn = nOut;
         L.slice().reverse().forEach(x => {
           if (x.t === 'reducer') { const rd = mk('reducer', { pos: [0, 0, 0], axis: dOut, nps: +x.n1, nps2: +x.n2, rt: 'conc' }); rd.pos = R1(add3(cur, dOut, -rd.len)); if (x.note) rd.note = x.note; cur = rd.pos.slice(); cn = +x.n1; return; }
-          const hh = P.HGx(cls, 'RF', cn), pr = { nps: cn, kind: 'wn', face: 'RF' };
+          const hh = P.HGx(cls, 'RF', cn), pr = { nps: cn, kind: fkOf(R, cn), face: 'RF' };
           const f2 = mk('flange', Object.assign({ pos: [0, 0, 0], axis: dOut }, pr)); f2.pos = R1(add3(cur, dOut, -f2.len));
           const c = x.t === 'strainer' ? mk('strainer', { pos: [0, 0, 0], axis: dOut, nps: cn, st: 'y', conn: 'flg', face: 'RF' }) : mk('valve', { pos: [0, 0, 0], axis: dOut, nps: cn, vt: x.vt || 'gate', conn: 'flg', face: 'RF' });
           c.len = P.dflen(c); c.pos = R1(add3(f2.pos, dOut, -2 * hh - c.len)); if (x.note) c.note = x.note;
@@ -241,7 +246,7 @@ RULES
             const wafer = ['butterfly', 'wcheck'].includes(vt);
             v.pos = R1(add3(C, d, -v.len / 2));
             if (conn === 'flg') {
-              const h = P.HGx(+R.cls || 150, 'RF', vn), pr = { nps: vn, kind: 'wn', face: 'RF' };
+              const h = P.HGx(+R.cls || 150, 'RF', vn), pr = { nps: vn, kind: fkOf(R, vn), face: 'RF' };
               const g = wafer ? 0 : h;
               const sTie = si === 0 && r.startVTie; /* 라인 시작이 이 밸브의 면: 블라인드면 밸브에 바로, 아니면 맞대는 플랜지는 기존 것 */
               if (sTie && r.startBlind) { const bl = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, -g - h)), axis: neg(d) }, pr, { kind: 'bl' })); bl.len = P.dflen(bl); }
@@ -288,7 +293,7 @@ RULES
           }
           case 'equip': {
             const h = P.HGx(+R.cls || 150, 'RF', st.nps);
-            const f1 = mk('flange', { pos: R1(add3(C, d, -h)), axis: neg(d), nps: st.nps, kind: 'wn', face: 'RF' });
+            const f1 = mk('flange', { pos: R1(add3(C, d, -h)), axis: neg(d), nps: st.nps, kind: fkOf(R, st.nps), face: 'RF' });
             pipeTo(add3(f1.pos, neg(d), f1.len), si);
             placeEquip(p, C, neg(d), st.nps, ri, si);
             st.cur = C; st.cen = C; ended = true; break;
@@ -300,7 +305,7 @@ RULES
               if (L < -1) errs.push({ ri, si, msg: '끝 너머 부품(' + p.inlT.map(x => x.t === 'strainer' ? '스트레이너' : x.t === 'reducer' ? '스웨지' : '밸브').join('·') + ')을 규격 길이로 놓으니 치수 ' + D + 'mm보다 ' + Math.round(-L) + 'mm 깁니다 — 스트레이너 면간 등 실제 길이 확인' }); else pipeTo(q.cur, si);
               st.cur = C; st.cen = C; ended = true; break; }
             if (en === 'blind' || en === 'flange') {
-              const h = P.HGx(+R.cls || 150, 'RF', st.nps), pr = { nps: st.nps, kind: 'wn', face: 'RF' };
+              const h = P.HGx(+R.cls || 150, 'RF', st.nps), pr = { nps: st.nps, kind: fkOf(R, st.nps), face: 'RF' };
               const f1 = mk('flange', Object.assign({ pos: R1(add3(C, d, -h)), axis: neg(d) }, pr, en === 'flange' ? { ext: true } : {}));
               pipeTo(add3(f1.pos, neg(d), f1.len), si);
               if (en === 'blind') { const b = mk('flange', Object.assign({ pos: R1(add3(C, d, h)), axis: d }, pr, { kind: 'bl' })); b.len = P.dflen(b); }
@@ -793,9 +798,10 @@ RULES
     const ce = [.5, .75, 1, 1.5, 2].includes(+n) ? (R.ce || 'sw') : 'bw';
     if (kind === 'elbow') { const e = P.eg({ type: 'elbow', kind: 'lr90', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }); const a = +eang || 90; return Math.abs(a - 90) < 0.5 ? e.R : (Math.abs(a - 45) < 0.5 ? P.eg({ type: 'elbow', kind: 'lr45', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }).R : e.R) * Math.tan(a * Math.PI / 360); }
     if (kind === 'tee' || kind === 'tee_in') return P.dflen({ type: 'tee', nps: n, ce }) / 2;
-    if (kind === 'flange') return P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: 'wn', cls });
+    const fk = fkOf(R, n); /* 소켓웰드·슬립온 플랜지는 엘보·티와 바로 붙지 않고 사이에 니플(짧은 배관)이 들어감 → 길이를 규격으로 정할 수 없음 */
+    if (kind === 'flange') return fk === 'wn' ? P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: 'wn', cls }) : null;
     if (kind === 'weld') return 0;
-    if (kind === 'valve' && x) { const L = stdVLen(r0, si0, x); if (!L) return null; return L / 2 + P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: 'wn', cls }); } /* 플랜지 밸브: 면간 절반 + 가스켓 + 맞대는 WN 플랜지 */
+    if (kind === 'valve' && x) { const L = stdVLen(r0, si0, x); if (!L) return null; return fk === 'wn' ? L / 2 + P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: 'wn', cls }) : null; } /* 플랜지 밸브: 면간 절반 + 가스켓 + 맞대는 WN 플랜지 */
     return null;
   }
   function autoLen() {
@@ -910,6 +916,8 @@ RULES
       }
       // 3) 도면 BOM 표
       try { w0.bom = await O.readBOM(segs, page, words, say); } catch (e) { w0.bom = null; }
+      /* BOM 플랜지 설명(WN/SW/SO…)으로 크기별 플랜지 종류 — 소켓이면 맞붙은 길이 자동 계산을 다시(니플이 들어가므로 묻거나 치수로) */
+      try { if (w0.bom && !w0.R.fk) { const by = fkFromBom(w0.bom); if (Object.keys(by).length) { w0.R.fkBy = by; w0.R.runs.forEach(r => r.steps.forEach(st => { if (st.auto === 'fit') { st.okLen = false; delete st.auto; } })); if (W === w0) autoLen(); } } } catch (e) { }
       /* BOM의 엘보·티 설명에 BW/SW가 있으면 이음 방식으로 씀 (2" 이하 기본값 SW 대신) → 맞붙은 피팅 길이(ASME 자동) 다시 계산 */
       try { if (w0.bom && !w0.R.ce) { const F = w0.bom.rows.filter(x => /ELBOW|TEE|CAP/i.test(x.cat || '')).map(x => (x.desc || '').toUpperCase()), bw = F.filter(d => /\bBW\b|BUTT/.test(d)).length, sw = F.filter(d => /\bSW\b|SOCKET|3000#|6000#|3000F|6000F/.test(d)).length;
         if (bw !== sw) { w0.R.ce = bw > sw ? 'bw' : 'sw'; w0.R.ceBom = 1; w0.R.runs.forEach(r => r.steps.forEach(st => { if (st.auto === 'fit') { st.okLen = false; delete st.auto; } })); if (W === w0) autoLen(); } } } catch (e) { }
@@ -1593,6 +1601,11 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     if (!w || W !== w) return w && w.rv || [];
     const F = [], R = w.R, add = (lv, cat, msg, loc) => F.push(Object.assign({ lv, cat, msg }, loc || {}));
     const at = (ri, si, ph) => ({ ri, si, ph, at: (ri + 1) + '-' + (si + 1) });
+    { /* 플랜지 종류 근거 */ const ns = [...new Set([].concat(...R.runs.map((r, ri) => r.steps.map((s, si) => npsAt(ri, si)))))].filter(n => n > 0).sort((a, b) => a - b), by = R.fkBy || {}, nm = { wn: '웰드넥(WN)', sw: '소켓웰드(SW)', so: '슬립온(SO)', lj: '랩조인트(LJ)', th: '나사식(TH)' };
+      const lab = n => ({ 0.5: '1/2"', 0.75: '3/4"', 1.25: '1-1/4"', 1.5: '1-1/2"', 2.5: '2-1/2"' })[n] || (n + '"'), txt = ns.map(n => lab(n) + ' ' + nm[fkOf(R, n)]).join(', ');
+      if (R.fk) add('info', '플랜지 종류', '플랜지: ' + txt + ' (직접 정함)');
+      else if (ns.every(n => Object.keys(by).some(z => Math.abs(+z - n) < 0.01))) add('info', '플랜지 종류', '플랜지: ' + txt + ' (도면 BOM 기준)');
+      else add('warn', '플랜지 종류', '플랜지 종류를 도면 BOM에서 찾지 못해 관례(1-1/2" 이하 소켓웰드, 2" 이상 웰드넥)로 두었습니다: ' + txt + ' — 다르면 아래에서 고르세요', { fkPick: 1 }); }
     // 1) 끝 처리
     R.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
       if (s.t !== 'end') return;
@@ -1665,7 +1678,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   function rvHtml(F, pfx) {
     if (!F.length) return '<div class="rv ok"><b>✓ 검토 통과</b> — 끝 처리·치수 근거·크기 표기·도면 BOM 대조에서 걸린 곳이 없습니다.</div>';
     const n = k => F.filter(f => f.lv === k).length;
-    return `<div class="rv"><div class="rv-hd"><b>전문가 검토</b><span class="bdg bad">오류 ${n('err')}</span><span class="bdg warn">확인 ${n('warn')}</span><span class="bdg">참고 ${n('info')}</span></div><ul>${F.map((f, i) => `<li class="rv-${f.lv}"><span class="rv-c">${E(f.cat)}</span>${f.at ? (f.ph ? `<button class="lnk" data-rv="${pfx || ''}${i}">${E(f.at)}</button> ` : `<b>${E(f.at)}</b> `) : ''}${E(f.msg)}</li>`).join('')}</ul></div>`;
+    return `<div class="rv"><div class="rv-hd"><b>전문가 검토</b><span class="bdg bad">오류 ${n('err')}</span><span class="bdg warn">확인 ${n('warn')}</span><span class="bdg">참고 ${n('info')}</span></div><ul>${F.map((f, i) => `<li class="rv-${f.lv}"><span class="rv-c">${E(f.cat)}</span>${f.at ? (f.ph ? `<button class="lnk" data-rv="${pfx || ''}${i}">${E(f.at)}</button> ` : `<b>${E(f.at)}</b> `) : ''}${E(f.msg)}${f.cat === '플랜지 종류' ? `<span class="fkp"> ${[['wn', '웰드넥'], ['sw', '소켓웰드'], ['so', '슬립온']].map(([k, t]) => `<button class="lnk${W && W.R.fk === k ? ' on' : ''}" data-fk="${k}">${t}</button>`).join(' ')} <button class="lnk${W && !W.R.fk ? ' on' : ''}" data-fk="auto">BOM·관례대로</button></span>` : ''}</li>`).join('')}</ul></div>`;
   }
   function rvJump(f) {
     if (!f || !W) return;
@@ -1677,6 +1690,9 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     W.fixAt = W.hist.length; wRender();
   }
   function rvShow() { const el = $('wzrv'); if (!el || !W) return; el.innerHTML = rvHtml(review(W)); }
+  /* 플랜지 종류를 이 도면 전체에 한 번에: 소켓·슬립온이면 피팅과 플랜지 사이 니플 길이를 다시 묻고(치수 있으면 치수), 웰드넥이면 맞붙은 길이 규격 자동 */
+  document.getElementById('isob').addEventListener('click', e => { const b = e.target.closest('[data-fk]'); if (!b || !W) return; const v = b.dataset.fk; if (v === 'auto') delete W.R.fk; else W.R.fk = v;
+    W.R.runs.forEach(r => r.steps.forEach(st => { if (st.auto === 'fit') { st.okLen = false; delete st.auto; } })); autoLen(); W.q.phase = null; wFirstPhase(); wRender(); });
   document.getElementById('isob').addEventListener('click', e => { const b = e.target.closest('[data-rv]'); if (!b || !W) return; const v = b.dataset.rv; if (/^b/.test(v)) return; rvJump((W.rv || [])[+v]); });
   /* ---------- 여러 장 일괄 변환 · 정확도 점검 ---------- */
   let B = null;
