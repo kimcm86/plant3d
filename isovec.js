@@ -342,7 +342,7 @@
         if (dots.some(d => { const sp = onLine(l, d, 1.5); return sp != null && sp > lo && sp < hi; })) return;
         l.feats = l.feats.filter(x => x !== f); (l.endFl = l.endFl || []).push(ep); l.endStub = true;
       }); });
-    return { pipes, dots, arrows, merged, P, valves, caps, skews };
+    return { pipes, dots, arrows, merged, P, valves, caps, skews, segs };
   }
 
   /* 2-b) 비스듬한 배관(경사·롤링): 아이소 축(30°·90°·150°)이 아닌 실선이 두 배관 끝을 잇는 것.
@@ -500,6 +500,37 @@
 
   /* 3) 배관 선 → 경로표 초안 (거리 d는 비움) */
   // 시작 끝 고르기: 레듀서를 작은 쪽에서 큰 쪽으로 지나가게 되는 시작점은 피한다 (도면 라인 크기 = 큰 쪽)
+  /* 끝 플랜지 너머: 같은 선 위에 기호 몸통(스트레이너 등)·스웨지·또 다른 플랜지가 실선으로 이어지면 '인라인 부품'으로 보고
+     마지막 실선 플랜지 면(그 너머는 점선 기존 배관이거나 빈 곳)까지 라인을 늘린다. p = 끝점, u = 바깥쪽 단위 방향 */
+  function beyond(A, p, u) {
+    const n = [-u[1], u[0]], S = A.segs || [];
+    const F = S.filter(q => !q.isFill).map(([a, b]) => { const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], len = dist(a, b), c = Math.abs(((b[0] - a[0]) * u[0] + (b[1] - a[1]) * u[1]) / (len || 1));
+      return { s: (m[0] - p[0]) * u[0] + (m[1] - p[1]) * u[1], o: (m[0] - p[0]) * n[0] + (m[1] - p[1]) * n[1], len, rel: Math.acos(Math.min(1, c)) * 180 / Math.PI }; })
+      .filter(q => q.s > -2 && q.s < 90 && Math.abs(q.o) < 16 && q.len > 0.3);
+    const face = F.filter(q => q.rel > 45 && q.len >= 5 && q.len <= 16 && Math.abs(q.o) < 1.5).map(q => q.s).sort((x, y) => x - y);
+    if (!face.length || face[0] > 8) return null;
+    /* 면 바로 너머가 점선(축 방향 짧은 토막 3개 이상, 긴 실선 없음) = 기존 배관 → 거기서 멈춤 */
+    const dashedAfter = s0 => { const ax = F.filter(q => q.rel < 6 && Math.abs(q.o) < 0.6 && q.s > s0 + 0.5 && q.s < s0 + 16); return ax.filter(q => q.len >= 0.8 && q.len <= 3).length >= 3 && !ax.some(q => q.len >= 4); };
+    const solid = F.filter(q => q.len >= 2.4 && Math.abs(q.o) < 10 && !(q.rel < 6 && Math.abs(q.o) < 0.6)).map(q => q.s)
+      .concat((A.dots || []).map(d => [(d[0] - p[0]) * u[0] + (d[1] - p[1]) * u[1], (d[0] - p[0]) * n[0] + (d[1] - p[1]) * n[1]]).filter(x => Math.abs(x[1]) < 1.5 && x[0] > -2 && x[0] < 90).map(x => x[0])).sort((x, y) => x - y);
+    let cur = face[0]; while (face.some(f => f > cur && f < cur + 2)) cur = face.find(f => f > cur && f < cur + 2);
+    for (let it = 0; it < 12; it++) {
+      if (dashedAfter(cur)) break;
+      const nx = face.find(f => f > cur + 2); if (nx == null) break;
+      let pv = cur, ok = true; for (const v of solid.filter(v => v > cur + 0.5 && v < nx - 0.5).concat([nx])) { if (v - pv > 9) { ok = false; break; } pv = v; }
+      if (!ok) break; cur = nx; while (face.some(f => f > cur && f < cur + 2)) cur = face.find(f => f > cur && f < cur + 2);
+    }
+    if (cur - face[0] < 10) return null;
+    const mid = F.filter(q => q.s > face[0] + 1 && q.s < cur - 1 && q.len >= 2.4 && Math.abs(q.o) < 10);
+    const taper = mid.filter(q => q.rel >= 8 && q.rel <= 25 && q.len >= 6 && Math.abs(q.o) < 4), body = mid.filter(q => Math.abs(q.o) > 1.5 && !taper.includes(q));
+    if (body.length + taper.length < 3) return null;
+    const items = [];
+    if (taper.length >= 2) { const s0 = Math.min(...taper.map(q => q.s - q.len / 2)), s1 = Math.max(...taper.map(q => q.s + q.len / 2)); items.push({ k: 'taper', s0, s1, apex: 'out' }); }
+    const tk = items[0], bodyR = body.filter(q => !tk || q.s < tk.s0 - 0.5 || q.s > tk.s1 + 0.5);
+    if (bodyR.length >= 3) items.push({ k: 'body', s0: Math.min(...bodyR.map(q => q.s)), s1: Math.max(...bodyR.map(q => q.s)) });
+    items.sort((a, b) => a.s0 - b.s0);
+    return { far: [p[0] + u[0] * cur, p[1] + u[1] * cur], s: Math.round(cur * 10) / 10, items: items.map(x => ({ k: x.k, s0: Math.round(x.s0), s1: Math.round(x.s1) })) };
+  }
   function toRoute(A, mmpt, opt) {
     opt = opt || {};
     const r0 = toRoute0(A, mmpt, opt); if (!r0 || opt.startAt || opt.startNear) return r0;
@@ -591,7 +622,9 @@
         const rl = e.l.roll ? Object.assign({}, e.l.roll, { fw: dist(node.p, e.l.a) < dist(node.p, e.l.b) }) : null;
         if (rl && !rl.fw) { rl.key = negD(rl.key); rl.alts = Object.fromEntries(Object.entries(rl.alts).map(([k, v]) => [k, negD(v)])); rl.pq = Object.fromEntries(Object.entries(rl.pq || {}).map(([k, v]) => [k, Object.assign({}, v, { a: -v.a, b: -v.b })])); }
         if (rl) delete rl.C;
-        if (!dir) { dir = d; run.dir = d; if (rl) run.roll = rl; if (q.start === 'origin' && node.edges.length === 1 && (e.l.endFl || []).some(p => dist(p, node.p) < 9)) run.startFl = true; }
+        if (!dir) { dir = d; run.dir = d; if (rl) run.roll = rl; if (q.start === 'origin' && node.edges.length === 1 && (e.l.endFl || []).some(p => dist(p, node.p) < 9)) { run.startFl = true;
+          const op = other.p, ul = dist(op, node.p) || 1, bx = beyond(A, node.p, [(node.p[0] - op[0]) / ul, (node.p[1] - op[1]) / ul]);
+          if (bx && bx.items.length) { run.startInl = bx; run._p0 = bx.far.slice(); last = bx.far.slice(); } } }
         else if (d !== dir) { const el = { t: 'elbow', to: d, conf: 'low' }; if (rl) el.roll = rl; if (prevRoll || rl) el.e45 = true; put(el, node.p); dir = d; }
         prevRoll = rl; inRoll = rl;
         // 구간 안 기호(진행 방향 순서)
@@ -602,7 +635,9 @@
         if (!rest.length) {
           const st = { t: 'end', end: 'open', conf: 'low' };
           if ((A.caps || []).some(c => dist(c, node.p) < 6)) st.guess = 'cap';
-          else if ((e.l.endFl || []).some(q => dist(q, node.p) < 9)) { st.guess = 'flange'; st.flTick = true; }
+          else if ((e.l.endFl || []).some(q => dist(q, node.p) < 9)) { st.guess = 'flange'; st.flTick = true;
+            const op = (e.n0 === node ? e.n1 : e.n0).p, ul = dist(op, node.p) || 1, bx = beyond(A, node.p, [(node.p[0] - op[0]) / ul, (node.p[1] - op[1]) / ul]);
+            if (bx && bx.items.length) { st.inl = bx; put(st, bx.far); break; } }
           else if ((A.valves || []).some(v => dist(v, node.p) < 14)) st.guess = 'flange'; // 밸브 바로 끝 = 플랜지로 계기·장치에 연결
           put(st, node.p); break;
         }

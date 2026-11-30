@@ -9,6 +9,6 @@ await p.waitForFunction(()=>{const B=P3DX._B();return B&&!B.run},null,{timeout:9
 const r=await p.evaluate(()=>{const B=P3DX._B();return B.list.map(it=>{const w=it.W;
  const steps=w.R.runs.map((r,ri)=>r.steps.map((s,si)=>`${ri+1}-${si+1}:${s.t}${s.vk?'/'+s.vk:''}${s.end?"/end="+s.end+"/g="+s.guess+"/tk="+s.flTick:""}/d=${s.d}/o=${s.ocr?s.ocr.v:"-"}${s.sym?'/sym='+s.sym:''}`).join(' ')).join(' | ');
  const objs={};P3D.getObjs().filter(o=>w.built.includes(o.id)).forEach(o=>{const k=o.kind+(o.type?'/'+o.type:'')+' '+o.nps;objs[k]=(objs[k]||0)+1});
- const bom=w.bom?w.bom.rows.map(x=>x.cat+' '+x.nps+' x'+x.qty+' | '+(x.desc||'').slice(0,50)):[];
+ const bom=w.bom?w.bom.rows.map(x=>x.cat+' '+x.size+(x.size2?'x'+x.size2:'')+' x'+x.qty+' | '+(x.desc||'').slice(0,50)):[];
  return {nums:(w.nums||[]).map(n=>n.v+"@"+Math.round(n.p[0])+","+Math.round(n.p[1])+"/"+Math.round(n.ang)),rv:(w.rv||[]).map(f=>f.lv+" "+f.cat+" "+(f.at||"")+" "+f.msg),acc:it.acc&&it.acc.bom&&it.acc.bom.bad,flags:it.flags.map(f=>f.at+" "+f.why),start:w.R.runs.map(r=>r.startFl),name:it.name,steps,objs,bom,marks:(w.R.marks||[]).length, ends:w.R.runs.map(r=>[r.a&&r.a.end,r.b&&r.b.end])}})});
 require("fs").writeFileSync(process.env.OUTF||"dbg.json",JSON.stringify(r));console.log("errs",errs);await b.close()})();

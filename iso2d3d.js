@@ -168,7 +168,7 @@ RULES
         if (s.equip) placeEquip(s.equip, P0, dir, nps, ri, -1);
         const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: 'wn', face: 'RF' });
         st.cur = add3(f.pos, dir, f.len);
-      } else if (r.startFl) { // 시작 끝의 플랜지 (다른 장·장치와 맞대는 면)
+      } else if (r.startFl && !(r.startInlT && r.startInlT.length)) { // 시작 끝의 플랜지 (다른 장·장치와 맞대는 면)
         const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: 'wn', face: 'RF', ext: !r.startBlind });
         st.cur = add3(f.pos, dir, f.len);
         if (r.startBlind) { const g = mk('flange', { pos: R1(add3(P0, dir, -P.HGx(+R.cls || 150, 'RF', nps))), axis: neg(dir), nps, kind: 'bl', face: 'RF' }); g.len = P.dflen(g); } // 시작 끝 블라인드
@@ -188,6 +188,25 @@ RULES
         if (f2 && kind2) f2.len = P.dflen(f2);
         return { back, after: f2 ? add3(f2.pos, d, f2.len) : J };
       };
+      /* 끝 너머 인라인 부품(스트레이너·스웨지 등): 바깥 면 F에서 안쪽으로 놓고, 배관이 닿을 안쪽 점·크기를 돌려줌. dOut = 바깥 방향, L = 안→밖 순서 */
+      const layInl = (F, dOut, L, nIn) => {
+        const cls = +R.cls || 150, nOut = L.reduce((z, x) => x.t === 'reducer' ? +x.n2 : z, nIn), h = P.HGx(cls, 'RF', nOut);
+        const f0 = mk('flange', { pos: R1(add3(F, dOut, -h)), axis: neg(dOut), nps: nOut, kind: 'wn', face: 'RF', ext: true });
+        let cur = add3(f0.pos, neg(dOut), f0.len), cn = nOut;
+        L.slice().reverse().forEach(x => {
+          if (x.t === 'reducer') { const rd = mk('reducer', { pos: [0, 0, 0], axis: dOut, nps: +x.n1, nps2: +x.n2, rt: 'conc' }); rd.pos = R1(add3(cur, dOut, -rd.len)); if (x.note) rd.note = x.note; cur = rd.pos.slice(); cn = +x.n1; return; }
+          const hh = P.HGx(cls, 'RF', cn), pr = { nps: cn, kind: 'wn', face: 'RF' };
+          const f2 = mk('flange', Object.assign({ pos: [0, 0, 0], axis: dOut }, pr)); f2.pos = R1(add3(cur, dOut, -f2.len));
+          const c = x.t === 'strainer' ? mk('strainer', { pos: [0, 0, 0], axis: dOut, nps: cn, st: 'y', conn: 'flg', face: 'RF' }) : mk('valve', { pos: [0, 0, 0], axis: dOut, nps: cn, vt: x.vt || 'gate', conn: 'flg', face: 'RF' });
+          c.len = P.dflen(c); c.pos = R1(add3(f2.pos, dOut, -2 * hh - c.len)); if (x.note) c.note = x.note;
+          const f1 = mk('flange', Object.assign({ pos: R1(add3(c.pos, dOut, -2 * hh)), axis: neg(dOut) }, pr));
+          cur = add3(f1.pos, neg(dOut), f1.len);
+        });
+        return { cur, nps: cn };
+      };
+      if (r.startInlT && r.startInlT.length && !(s.equip || s.nozzle)) { /* 시작 끝 너머 인라인: 시작점 = 바깥 면 */
+        const q = layInl(P0, neg(dir), r.startInlT, nps); st.cur = q.cur; st.nps = q.nps;
+      }
       let ended = false;
       (r.steps || []).forEach((p, si) => {
         const n0 = out.length;
@@ -273,6 +292,9 @@ RULES
           }
           case 'end': {
             const en = p.end || 'open';
+            if (p.inlT && p.inlT.length && en !== 'blind' && en !== 'cap') { const q = layInl(C, d, p.inlT, st.nps), dv = P.DIR[d], L = (q.cur[0] - st.cur[0]) * dv.x + (q.cur[1] - st.cur[1]) * dv.y + (q.cur[2] - st.cur[2]) * dv.z;
+              if (L < -1) errs.push({ ri, si, msg: '끝 너머 부품(' + p.inlT.map(x => x.t === 'strainer' ? '스트레이너' : x.t === 'reducer' ? '스웨지' : '밸브').join('·') + ')을 규격 길이로 놓으니 치수 ' + D + 'mm보다 ' + Math.round(-L) + 'mm 깁니다 — 스트레이너 면간 등 실제 길이 확인' }); else pipeTo(q.cur, si);
+              st.cur = C; st.cen = C; ended = true; break; }
             if (en === 'blind' || en === 'flange') {
               const h = P.HGx(+R.cls || 150, 'RF', st.nps), pr = { nps: st.nps, kind: 'wn', face: 'RF' };
               const f1 = mk('flange', Object.assign({ pos: R1(add3(C, d, -h)), axis: neg(d) }, pr, en === 'flange' ? { ext: true } : {}));
@@ -867,7 +889,7 @@ RULES
       const nums = await O.readNumbers(segs, page, { near, progress: say });
       w0.nums = nums;
       if (W === w0) {
-        O.assign(W.R, nums);
+        O.assign(W.R, nums, W.ext && W.ext._A && W.ext._A.arrows);
         const typing = $('wzd') && $('wzd').value;
         if (W.q.phase !== 'size' && W.q.phase !== 'done') { W.q.phase = null; wFirstPhase(); if (live() && !typing) wRender(); }
       }
@@ -905,7 +927,7 @@ RULES
     nr.runs.forEach(r => r.steps.forEach(s => { if (s.t === 'valve') delete s.vt; }));
     ['nps', 'line_no', 'cls'].forEach(k => { if (old[k] != null && old[k] !== '') nr[k] = old[k]; });
     W.R = nr; W.q = { ri: 0, si: 0, phase: 'size' };
-    if (W.nums && window.P3DOCR) window.P3DOCR.assign(W.R, W.nums);
+    if (W.nums && window.P3DOCR) window.P3DOCR.assign(W.R, W.nums, W.ext && W.ext._A && W.ext._A.arrows);
     return true;
   }
   // 갈라진 배관(run)을 통째로 지우고, 그 갈래가 나온 티를 일반 배관으로 되돌림
@@ -1306,7 +1328,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
     const O = window.P3DOCR, rows = {}, key = (c, z, z2) => c + '|' + (z == null ? '?' : z) + (z2 ? 'x' + z2 : '');
     const put = (c, z, z2, side, q) => { if (!c) return; const k = key(c, z, z2); const r = rows[k] = rows[k] || { c, z, z2, d: 0, m: 0, dn: 0 }; if (side === 'd' && (q == null || isNaN(q))) r.nq = 1; else r[side] += q || 0; if (side === 'd') r.dn++; };
     const ek = (c, t) => c !== 'ELBOW' ? c : /롤링/.test(t) ? 'ELBOW X' : /45/.test(t) ? 'ELBOW 45' : 'ELBOW 90'; // 엘보는 각도별로
-    bom.rows.forEach(r => put(ek(r.cat, (r.code || '') + ' ' + (r.desc || '')), r.size, r.cat === 'REDUCER' ? r.size2 : null, 'd', r.qty == null ? NaN : r.qty));
+    bom.rows.forEach(r => { const sw = /SWAGE/.test(r.cat || '') && r.size2; /* 스웨지 니플은 3D에서 동심 레듀서로 그림 → 같은 줄로 대조 */ put(sw ? 'REDUCER' : ek(r.cat, (r.code || '') + ' ' + (r.desc || '')), r.size, r.cat === 'REDUCER' || sw ? r.size2 : null, 'd', r.qty == null ? NaN : r.qty); });
     (items || []).forEach(it => {
       if (it.code === 'PIPE SUPPORT') return;
       let c = /STRAINER/.test(it.code) ? 'STRAINER' : O.catOf(it.code); if (!c) return;
@@ -1389,12 +1411,31 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
     res.sort((a, b) => b.sc - a.sc);
     return res;
   }
+  /* 끝 너머 인라인 부품 종류: 도면 BOM의 남은 항목으로 (몸통 → 스트레이너/밸브, 테이퍼 → 스웨지·레듀서 크기) */
+  function inlResolve() {
+    const bm = W.bom && W.bom.rows || [], has = re => bm.some(x => re.test((x.cat || '') + ' ' + (x.desc || '')));
+    const conv = (bx, nIn) => { let n = nIn; return (bx.items || []).map(it => {
+      if (it.k === 'taper') { const rw = bm.find(x => /SWAGE|REDUCER/i.test(x.cat || '') && x.size2 && Math.abs(+x.size - n) < 0.01) || bm.find(x => /SWAGE|REDUCER/i.test(x.cat || '') && x.size2);
+        const z = P.SZ.map(q => +q[0]), n2 = rw ? +(Math.abs(+rw.size - n) < 0.01 ? rw.size2 : rw.size) : (z[Math.max(0, z.indexOf(n) - 1)] || n);
+        const o = { t: 'reducer', n1: n, n2, note: rw ? '' : '스웨지·레듀서 크기 확인 필요 (도면 BOM에 없음)' }; n = n2; return o; }
+      if (has(/STRAINER/i)) return { t: 'strainer' };
+      return { t: 'valve', vt: 'gate', note: '도면 기호 확인 필요 — 끝 너머 인라인 부품을 밸브로 둠' }; }); };
+    W.R.runs.forEach((r, ri) => {
+      if (r.startInl) r.startInlT = conv(r.startInl, +r.nps || +W.R.nps); else delete r.startInlT;
+      r.steps.forEach((s, si) => { if (s.t === 'end' && s.inl) {
+        /* 스웨지가 바깥 끝에 있는데 이 배관 크기가 스웨지 작은 쪽과 같으면(스웨지 옆 "2\"X1\"" 표기를 배관 크기로 읽음) 안쪽은 큰 쪽 */
+        const sw = (s.inl.items || []).some(x => x.k === 'taper') && bm.find(x => /SWAGE|REDUCER/i.test(x.cat || '') && x.size2 && Math.abs(+x.size2 - npsAt(ri, si)) < 0.01);
+        if (sw && !r.steps.some(x => x.t === 'reducer') && !(r.start && r.start.tee && false)) { r.nps = +sw.size; r.npsInl = 1; }
+        s.inlT = conv(s.inl, npsAt(ri, si)); } else delete s.inlT; });
+    });
+  }
   async function wBuild() {
     // 시작 끝 플랜지: 도면 BOM에 아직 안 쓴 블라인드가 있으면 시작 끝이 블라인드
     { const r0 = W.R.runs[0], bm = W.bom; if (r0) { delete r0.startBlind; if (r0.startFl && bm && bm.rows) { const z = npsAt(0, 0), eq = a => a != null && Math.abs(+a - z) < 0.01;
       const nb = bm.rows.filter(r => r.cat === 'BLIND FLANGE' && eq(r.size)).reduce((a, r) => a + (+r.qty || 0), 0);
       const ub = W.R.runs.reduce((n, r, i) => n + r.steps.filter((x, j) => x.t === 'end' && x.end === 'blind' && eq(npsAt(i, j))).length, 0);
       if (nb > ub) r0.startBlind = true; } } }
+    inlResolve();
     const b = buildRoute(W.R, W.src); W.bErrs = b.errs || [];
     const tt = W.title || {}, me = { ln: W.R.line_no || tt.line_no || '', sht: tt.sht || null, of: tt.of || null };
     const ends = openEnds(W.R);

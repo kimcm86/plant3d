@@ -96,7 +96,7 @@
   }
 
   /* 경로 구간(이전 점 → 이 점)마다 가장 알맞은 치수를 하나씩 붙임 */
-  function assign(route, nums) {
+  function assign(route, nums, arrows) {
     const used = new Set(), cands = [];
     route.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
       const p0 = si === 0 ? r._p0 : r.steps[si - 1]._p, p1 = s._p; if (!p0 || !p1) return;
@@ -111,7 +111,9 @@
         if (t < -0.25 || t > 1.25 || d > 70) return;
         // 밸브 자리 바로 위의 숫자는 그 밸브의 면간(F-F) 치수일 가능성이 큼 → 앞뒤 구간 치수 후보에서 뒤로
         const pv = si > 0 ? r.steps[si - 1] : null, ffP = (s.t === "valve" && Math.abs(t - 1) * L < 25 ? 25 : 0) + (pv && pv.t === "valve" && Math.abs(t) * L < 25 ? 25 : 0);
-        const sc = d + Math.abs(t - 0.5) * L * 0.35 + da * 0.4 - n.c * 0.05 + ffP;
+        /* 치수선 화살촉이 숫자 옆(같은 방향 선 위)에 없으면 치수가 아닐 수 있음(라벨 글자를 숫자로 잘못 읽음 등) → 뒤로 */
+        const noArr = arrows && arrows.length && !arrows.some(a => { const al = Math.hypot(a.dir[0], a.dir[1]) || 1; if (Math.abs(a.dir[0] * u[0] + a.dir[1] * u[1]) < 0.85 * al) return false; const w = [a.tip[0] - n.p[0], a.tip[1] - n.p[1]]; return Math.abs(w[0] * u[1] - w[1] * u[0]) < 10 && Math.abs(w[0] * u[0] + w[1] * u[1]) < L * 0.8 + 30; }) ? 30 : 0;
+        const sc = d + Math.abs(t - 0.5) * L * 0.35 + da * 0.4 - n.c * 0.05 + ffP + noArr;
         cands.push({ ri, si, ni, sc, off });
       });
     }));
