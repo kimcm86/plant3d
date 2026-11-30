@@ -804,6 +804,8 @@ RULES
       if (s.okLen || !s._wd) return;
       /* 플랜지 밸브가 끼면(티·엘보 → 플랜지 → 밸브 맞붙음) 그림 길이가 길어도 규격으로 계산 — 치수가 없고, 사이 용접점이 1개 이하(피팅-플랜지 용접뿐, 배관 없음)일 때 */
       const pvx = si > 0 ? r.steps[si - 1] : null, fV = x => x && x.t === 'valve' && x.okType && (x.conn === 'flg' || +npsAt(ri, si) >= 2) && !['butterfly', 'wcheck'].includes(x.vt);
+      /* 밸브에 붙은 구간의 치수가 밸브 규격 길이 절반보다도 작으면(예: 라벨 글자를 '14'로 잘못 읽음) 있을 수 없는 값 → 버림 */
+      if (s.ocr && !s.okLen && (fV(s) || fV(pvx))) { const vx = fV(s) ? s : pvx, VL0 = stdVLen(r, fV(s) ? si : si - 1, vx); if (VL0 && +s.ocr.v < VL0 / 2 - 1) { s.ocrBad = s.ocr; delete s.ocr; } }
       const vInv = (fV(s) || fV(pvx)) && !s.ocr && !!W.nums && !W.ocrRun; /* 도면 치수를 다 읽은 뒤에만 */
       if (!(s._pt < 15) && !vInv) return;
       const pv0 = si > 0 ? r.steps[si - 1] : null;
