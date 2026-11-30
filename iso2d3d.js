@@ -168,7 +168,7 @@ RULES
         if (s.equip) placeEquip(s.equip, P0, dir, nps, ri, -1);
         const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: 'wn', face: 'RF' });
         st.cur = add3(f.pos, dir, f.len);
-      } else if (r.startFl && !(r.startInlT && r.startInlT.length)) { // 시작 끝의 플랜지 (다른 장·장치와 맞대는 면)
+      } else if (r.startFl && !(r.startInlT && r.startInlT.length) && !r.startVTie) { // 시작 끝의 플랜지 (다른 장·장치와 맞대는 면)
         const f = mk('flange', { pos: R1(add3(P0, dir, P.HGx(+R.cls || 150, 'RF', nps))), axis: dir, nps, kind: 'wn', face: 'RF', ext: !r.startBlind });
         st.cur = add3(f.pos, dir, f.len);
         if (r.startBlind) { const g = mk('flange', { pos: R1(add3(P0, dir, -P.HGx(+R.cls || 150, 'RF', nps))), axis: neg(dir), nps, kind: 'bl', face: 'RF' }); g.len = P.dflen(g); } // 시작 끝 블라인드
@@ -243,8 +243,10 @@ RULES
             if (conn === 'flg') {
               const h = P.HGx(+R.cls || 150, 'RF', vn), pr = { nps: vn, kind: 'wn', face: 'RF' };
               const g = wafer ? 0 : h;
-              const f1 = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, -g - h)), axis: neg(d) }, pr));
-              pipeTo(add3(f1.pos, neg(d), f1.len), si);
+              const sTie = si === 0 && r.startVTie; /* 라인 시작이 이 밸브의 면: 블라인드면 밸브에 바로, 아니면 맞대는 플랜지는 기존 것 */
+              if (sTie && r.startBlind) { const bl = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, -g - h)), axis: neg(d) }, pr, { kind: 'bl' })); bl.len = P.dflen(bl); }
+              else { const f1 = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, -g - h)), axis: neg(d) }, pr, sTie ? { ex: true } : {}));
+                if (!sTie) pipeTo(add3(f1.pos, neg(d), f1.len), si); }
               const nx = r.steps[si + 1], tie = nx && nx.t === 'end' && nx.vTie; /* 밸브 면이 라인 끝: 블라인드면 밸브에 바로 블라인드, 아니면 맞대는 플랜지는 기존(점선) 것 */
               if (tie && (nx.end || 'flange') === 'blind') { const bl = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, v.len + g + h)), axis: d }, pr, { kind: 'bl' })); bl.len = P.dflen(bl); st.cur = add3(v.pos, d, v.len); }
               else { const f2 = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, v.len + g + h)), axis: d }, pr, tie ? { ex: true } : {})); st.cur = add3(f2.pos, d, f2.len); }
@@ -814,6 +816,9 @@ RULES
       /* 플랜지 밸브 바로 뒤가 라인 끝(배관·용접점 없음) = 밸브 면이 기존 배관·다음 장과 맞대는 곳 → 밸브 중심-끝 = 면간 절반 + 가스켓 절반 */
       if (s.t === 'end' && a === 'valve' && vInv && !s._wd.some(t => t > 0.12 && t < 0.88) && (s.guess === 'flange' || s.end === 'flange')) {
         const VL = stdVLen(r, si - 1, pvx); if (VL) { s.d = Math.round((VL / 2 + P.HGx(+W.R.cls || 150, 'RF', n)) * 10) / 10; s.vTie = true; s.okLen = true; s.auto = 'fit'; delete s.est; delete s.conf; } return; }
+      /* 반대로, 라인 시작이 플랜지 밸브 면(시작 플랜지 표시, 사이 용접점 없음)이면 시작-밸브 중심도 같은 값 */
+      if (si === 0 && s.t === 'valve' && (r.startFl || s._pt < 12) && !(r.start && r.start.tee) && vInv && !s._wd.some(t => t > 0.12 && t < 0.88)) {
+        const VL = stdVLen(r, si, s); if (VL) { s.d = Math.round((VL / 2 + P.HGx(+W.R.cls || 150, 'RF', n)) * 10) / 10; r.startVTie = true; s.okLen = true; s.auto = 'fit'; delete s.est; delete s.conf; } return; }
       if (![a, b].some(k => k === 'elbow' || k === 'tee' || k === 'tee_in')) return;
       if ((a === 'valve' || b === 'valve') && !vInv) return;
       const pa = si > 0 ? r.steps[si - 1] : null, ha = fitHalf(a, n, pa && pa.eang, pa, r, si - 1), hb = fitHalf(b, n, s.eang, s, r, si); if (ha == null || hb == null) return;
@@ -907,6 +912,14 @@ RULES
       try { say('다른 장 표시·좌표 찾는 중…'); const iso = await O.readIsoText(segs, page, { vars: [[-30, -0.577], [30, 0.577], [-30, 0.577], [30, -0.577]], wl: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./()-+:=#" ' }); w0.isoTxt = iso; w0._szl = null; w0.see = O.seeSheets(iso); w0.coords = O.coordsOf(iso); } catch (e) { w0.see = []; w0.coords = []; }
       w0.ocrRun = false; O.setText && O.setText(null);
       if (W !== w0) return;
+      /* 다른 장에서 이어지는 끝(이 장보다 앞 장을 가리키는 'SEE DWG SHT 1/2')이 있으면 그 끝에서 시작 — 아직 사용자가 답하기 전일 때만 */
+      try { const me = +((w0.title || {}).sht) || 0, prv = (w0.see || []).filter(o => me ? o.sht < me : false);
+        if (prv.length && !w0.startNear && !w0.hist.length && w0.q.phase === 'size') {
+          const ends = []; w0.R.runs.forEach((r, ri) => { if (!r.start || r.start === 'origin') ends.push({ p: r._p0, first: ri === 0 }); r.steps.forEach(st => { if (st.t === 'end' && st._p) ends.push({ p: st._p }); }); });
+          let best = null, bd = 160; prv.forEach(m => ends.forEach(e => { const d = Math.hypot(e.p[0] - m.p[0], e.p[1] - m.p[1]); if (d < bd) { bd = d; best = e; } }));
+          if (best && !best.first) { const sv = { R: w0.R, q: w0.q }; w0.startNear = best.p.slice(); if (!wReroute()) { w0.R = sv.R; w0.q = sv.q; w0.startNear = null; } else w0.autoStart = 1; } } } catch (e) { }
+      /* 치수를 다 읽은 뒤 규격으로 정해지는 길이(밸브 맞붙음 등) 다시 계산 → 지금 묻는 질문이 필요 없어졌으면 넘김 */
+      if (w0.q.phase && w0.q.phase !== 'done' && w0.q.phase !== 'size') { const b4 = JSON.stringify(w0.q); w0.q.phase = null; wFirstPhase(); if (JSON.stringify(w0.q) !== b4 && live()) wRender(); }
       if (W.q.phase === 'done') { if (live()) wRender(); }
       else banner('✓ 도면 치수 ' + nums.length + '개' + (w0.bom ? ', BOM ' + w0.bom.rows.length + '줄' : '') + '을 읽었습니다.');
     } catch (e) { O.setText && O.setText(null); w0.ocrRun = false; w0.ocrErr = e.message; say('자동 읽기를 못 했습니다 (' + e.message + '). 직접 입력해 주세요.'); }
@@ -1685,6 +1698,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     const t0 = Date.now();
     while (w0.ocrRun && Date.now() - t0 < 300000) { say(w0.ocrMsg || '도면 읽는 중…'); await tick(400); if (B && B.stop) break; }
     if (w0.title && w0.title.line_no && !w0.R.line_no) w0.R.line_no = w0.title.line_no;
+    if (window.__testStartNear && !w0.hist.length) { wSnap(); w0.startNear = window.__testStartNear.slice(); if (!wReroute()) w0.startNear = null; } /* 시험용: 사용자가 초록 원을 눌러 시작점을 고른 경우 흉내 */
     const flags = [];
     if (!w0.R.line_no) flags.push({ ri: 0, si: 0, ph: 'size', at: '표제란', why: '라인 번호를 못 읽음 — 같은 라인의 다른 장과 이어 붙이지 못합니다' });
     say('질문에 자동으로 답하는 중…');
