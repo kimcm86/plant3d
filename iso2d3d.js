@@ -798,16 +798,17 @@ RULES
     const ce = [.5, .75, 1, 1.5, 2].includes(+n) ? (R.ce || 'sw') : 'bw';
     if (kind === 'elbow') { const e = P.eg({ type: 'elbow', kind: 'lr90', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }); const a = +eang || 90; return Math.abs(a - 90) < 0.5 ? e.R : (Math.abs(a - 45) < 0.5 ? P.eg({ type: 'elbow', kind: 'lr45', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }).R : e.R) * Math.tan(a * Math.PI / 360); }
     if (kind === 'tee' || kind === 'tee_in') return P.dflen({ type: 'tee', nps: n, ce }) / 2;
-    const fk = fkOf(R, n); /* 소켓웰드·슬립온 플랜지는 엘보·티와 바로 붙지 않고 사이에 니플(짧은 배관)이 들어감 → 길이를 규격으로 정할 수 없음 */
-    if (kind === 'flange') return fk === 'wn' ? P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: 'wn', cls }) : null;
+    const fk = fkOf(R, n), NIP = 50; /* 소켓웰드·슬립온 플랜지는 엘보·티와 바로 붙지 않고 사이에 니플(짧은 배관)이 들어감 → 니플 최소 길이(약 50mm)로 추정하고 검토에 '확인' 표시 */
+    const flL = P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: fk === 'wn' ? 'wn' : fk, cls }) + (fk === 'wn' ? 0 : NIP);
+    if (kind === 'flange') return flL;
     if (kind === 'weld') return 0;
-    if (kind === 'valve' && x) { const L = stdVLen(r0, si0, x); if (!L) return null; return fk === 'wn' ? L / 2 + P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: 'wn', cls }) : null; } /* 플랜지 밸브: 면간 절반 + 가스켓 + 맞대는 WN 플랜지 */
+    if (kind === 'valve' && x) { const L = stdVLen(r0, si0, x); if (!L) return null; return L / 2 + flL; } /* 플랜지 밸브: 면간 절반 + 가스켓 + 맞대는 WN 플랜지 */
     return null;
   }
   function autoLen() {
     const R = W.R; if (!R.nps) return;
     R.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
-      if (s.okLen || !s._wd) return;
+      if ((s.okLen && s.auto !== 'fit') || !s._wd) return; /* 규격으로 정한 길이는 크기·플랜지 종류가 바뀌면 다시 계산 */
       /* 플랜지 밸브가 끼면(티·엘보 → 플랜지 → 밸브 맞붙음) 그림 길이가 길어도 규격으로 계산 — 치수가 없고, 사이 용접점이 1개 이하(피팅-플랜지 용접뿐, 배관 없음)일 때 */
       const pvx = si > 0 ? r.steps[si - 1] : null, fV = x => x && x.t === 'valve' && x.okType && (x.conn === 'flg' || +npsAt(ri, si) >= 2) && !['butterfly', 'wcheck'].includes(x.vt);
       /* 밸브에 붙은 구간의 치수가 밸브 규격 길이 절반보다도 작으면(예: 라벨 글자를 '14'로 잘못 읽음) 있을 수 없는 값 → 버림 */
@@ -831,6 +832,7 @@ RULES
       if ((a === 'valve' || b === 'valve') && !vInv) return;
       const pa = si > 0 ? r.steps[si - 1] : null, ha = fitHalf(a, n, pa && pa.eang, pa, r, si - 1), hb = fitHalf(b, n, s.eang, s, r, si); if (ha == null || hb == null) return;
       s.d = Math.round((ha + hb) * 10) / 10; s.okLen = true; s.auto = 'fit'; delete s.est; delete s.conf;
+      s.nip = ['flange', 'valve'].some(k => (a === k || b === k)) && fkOf(W.R, n) !== 'wn' ? 1 : 0; /* 소켓·슬립온: 니플 길이를 추정함 */
     }));
   }
   // 치수선이 밸브 면에서 끝나는지: 숫자에 딸린 치수선(화살표 있는 선)의 끝과 밸브 중심(_p) 비교
@@ -1618,6 +1620,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     // 2) 치수 근거
     R.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
       if (s.est) add('warn', '치수', '길이를 도면에서 못 읽어 그림 비율 어림값 ' + s.d + ' mm를 썼습니다', at(ri, si, 'len'));
+      else if (s.auto === 'fit' && s.nip) add('warn', '치수', '소켓·슬립온 플랜지와 피팅 사이 니플을 최소 길이(약 50 mm)로 두어 ' + s.d + ' mm — 치수가 없어 추정, 실제 니플 길이 확인', at(ri, si, 'len'));
       else if (s.auto === 'ocr' && s.ocr && s.ocr.amb) add('info', '치수', '읽은 치수 ' + s.ocr.v + ' 근처에 다른 숫자가 있습니다', at(ri, si, 'len'));
       if (s.okSlope && s.slopeFig) add('warn', '경사', '경사(롤링) 각도 치수가 없어 그림 비율로 정했습니다', at(ri, si, 'slope'));
     }));
