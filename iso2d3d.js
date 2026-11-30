@@ -762,28 +762,34 @@ RULES
     const js = rollSteps(ri, ei), last = js.length ? r.steps[js[js.length - 1]] : null;
     if (last && last.t === 'elbow' && last.to) last.eang = angOf(last.to, vec);
   }
-  function fitHalf(kind, n, eang) {
+  function fitHalf(kind, n, eang, x, r0, si0) {
     const R = W.R, cls = +R.cls || 150;
     const ce = [.5, .75, 1, 1.5, 2].includes(+n) ? (R.ce || 'sw') : 'bw';
     if (kind === 'elbow') { const e = P.eg({ type: 'elbow', kind: 'lr90', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }); const a = +eang || 90; return Math.abs(a - 90) < 0.5 ? e.R : (Math.abs(a - 45) < 0.5 ? P.eg({ type: 'elbow', kind: 'lr45', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }).R : e.R) * Math.tan(a * Math.PI / 360); }
     if (kind === 'tee' || kind === 'tee_in') return P.dflen({ type: 'tee', nps: n, ce }) / 2;
     if (kind === 'flange') return P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: 'wn', cls });
     if (kind === 'weld') return 0;
+    if (kind === 'valve' && x) { const L = stdVLen(r0, si0, x); if (!L) return null; return L / 2 + P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: 'wn', cls }); } /* 플랜지 밸브: 면간 절반 + 가스켓 + 맞대는 WN 플랜지 */
     return null;
   }
   function autoLen() {
     const R = W.R; if (!R.nps) return;
     R.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
-      if (s.okLen || !s._wd || !(s._pt < 15)) return;
+      if (s.okLen || !s._wd) return;
+      /* 플랜지 밸브가 끼면(티·엘보 → 플랜지 → 밸브 맞붙음) 그림 길이가 길어도 규격으로 계산 — 치수가 없고, 사이 용접점이 1개 이하(피팅-플랜지 용접뿐, 배관 없음)일 때 */
+      const pvx = si > 0 ? r.steps[si - 1] : null, fV = x => x && x.t === 'valve' && x.okType && (x.conn === 'flg' || +npsAt(ri, si) >= 2) && !['butterfly', 'wcheck'].includes(x.vt);
+      const vInv = (fV(s) || fV(pvx)) && !s.ocr && !!W.nums && !W.ocrRun; /* 도면 치수를 다 읽은 뒤에만 */
+      if (!(s._pt < 15) && !vInv) return;
       const pv0 = si > 0 ? r.steps[si - 1] : null;
       if (s.rollSeg || (s.e45 && s.eang == null) || (pv0 && pv0.e45 && pv0.eang == null)) return; // 경사 구간 각도가 정해진 뒤에
-      if (s._wd.some(t => t > 0.12 && t < 0.88)) return; // 사이에 용접점이 있으면 배관이 있음 → 물어봄
+      if (s._wd.filter(t => t > 0.12 && t < 0.88).length > (vInv ? 1 : 0)) return; /* 사이에 용접점이 있으면 배관이 있음 → 물어봄 (밸브 맞붙음은 피팅-플랜지 용접 1개까지) */
       if (['flange', 'valve'].includes(s.t) && !s.okType) return;
       const n = npsAt(ri, si);
       const a = si === 0 ? (r.start && r.start.tee ? 'tee' : r.startFl ? 'flange' : (s._wd.some(t => t <= 0.12) ? 'weld' : null)) : r.steps[si - 1].t;
       const b = s.t === 'end' ? (s._wd.some(t => t >= 0.88) ? 'weld' : null) : s.t;
       if (![a, b].some(k => k === 'elbow' || k === 'tee' || k === 'tee_in')) return;
-      const pa = si > 0 ? r.steps[si - 1] : null, ha = fitHalf(a, n, pa && pa.eang), hb = fitHalf(b, n, s.eang); if (ha == null || hb == null) return;
+      if ((a === 'valve' || b === 'valve') && !vInv) return;
+      const pa = si > 0 ? r.steps[si - 1] : null, ha = fitHalf(a, n, pa && pa.eang, pa, r, si - 1), hb = fitHalf(b, n, s.eang, s, r, si); if (ha == null || hb == null) return;
       s.d = Math.round((ha + hb) * 10) / 10; s.okLen = true; s.auto = 'fit'; delete s.est; delete s.conf;
     }));
   }
@@ -867,6 +873,9 @@ RULES
       }
       // 3) 도면 BOM 표
       try { w0.bom = await O.readBOM(segs, page, words, say); } catch (e) { w0.bom = null; }
+      /* BOM의 엘보·티 설명에 BW/SW가 있으면 이음 방식으로 씀 (2" 이하 기본값 SW 대신) → 맞붙은 피팅 길이(ASME 자동) 다시 계산 */
+      try { if (w0.bom && !w0.R.ce) { const F = w0.bom.rows.filter(x => /ELBOW|TEE|CAP/i.test(x.cat || '')).map(x => (x.desc || '').toUpperCase()), bw = F.filter(d => /\bBW\b|BUTT/.test(d)).length, sw = F.filter(d => /\bSW\b|SOCKET|3000#|6000#|3000F|6000F/.test(d)).length;
+        if (bw !== sw) { w0.R.ce = bw > sw ? 'bw' : 'sw'; w0.R.ceBom = 1; w0.R.runs.forEach(r => r.steps.forEach(st => { if (st.auto === 'fit') { st.okLen = false; delete st.auto; } })); if (W === w0) autoLen(); } } } catch (e) { }
       // 4) 아이소 방향 글자: 다른 장 표시(SEE DWG SHT 2/3)·좌표(E/N/EL) — 힌트로만 사용
       try { say('다른 장 표시·좌표 찾는 중…'); const iso = await O.readIsoText(segs, page, { vars: [[-30, -0.577], [30, 0.577], [-30, 0.577], [30, -0.577]], wl: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./()-+:=#" ' }); w0.isoTxt = iso; w0._szl = null; w0.see = O.seeSheets(iso); w0.coords = O.coordsOf(iso); } catch (e) { w0.see = []; w0.coords = []; }
       w0.ocrRun = false; O.setText && O.setText(null);
