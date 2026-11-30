@@ -39,7 +39,7 @@ export NODE_OPTIONS="--require $PWD/tests/noserver.js"  # 저장소 루트에서
 무작위 배관 모델(난이도 1~4)을 만들어 ISO PDF로 뽑고 다시 3D로 읽어 원본과 비교합니다.
 ```bash
 cd tests/rt
-N0=1 N1=5 node rt.js        # 5건 (평소). 큰 변경 때만 N1=300 (약 50분)
+N0=1 N1=5 node rt.js        # 5건 이내 (평소 규칙). 더 많이는 사용자가 요청할 때만
 python3 cat.py              # 실패 분류 · 난이도별 통과율
 python3 an.py 12,28         # 특정 번호 자세히 (원본/복원 부품 위치, 배관 길이, 플래그)
 ```
