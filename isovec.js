@@ -110,7 +110,9 @@
     const onLine = (l, p, tol) => { const s = p[0] * l.u[0] + p[1] * l.u[1], o = p[0] * l.n[0] + p[1] * l.n[1]; return Math.abs(o - l.off) < tol && s > l.s0 - tol && s < l.s1 + tol ? s : null; };
     // 치수선: 화살촉이 붙은 선, 치수 보조선: 치수선 끝에 수직으로 닿는 선
     merged.forEach(l => {
-      const hits = arrows.filter(a => onLine(l, a.tip, 1.2) != null && Math.abs(a.dir[0] * l.u[0] + a.dir[1] * l.u[1]) > 0.8 * Math.hypot(a.dir[0], a.dir[1]));
+      /* 치수 화살촉은 치수선 '끝'에서 바깥(보조선)을 가리킴. 배관 가운데의 흐름 방향 화살표는 치수 아님 → 그 배관을 치수선으로 오인하지 않게 */
+      const hits = arrows.filter(a => { const s = onLine(l, a.tip, 1.2); if (s == null) return false; const dl = Math.hypot(a.dir[0], a.dir[1]), du = a.dir[0] * l.u[0] + a.dir[1] * l.u[1]; if (Math.abs(du) <= 0.8 * dl) return false;
+        return (s - l.s0 < 6 && du < 0) || (l.s1 - s < 6 && du > 0); });
       if (hits.length) l.dim = true;
     });
     const dimL = merged.filter(l => l.dim);
