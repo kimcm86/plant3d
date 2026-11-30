@@ -245,7 +245,8 @@ RULES
               const g = wafer ? 0 : h;
               const f1 = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, -g - h)), axis: neg(d) }, pr));
               pipeTo(add3(f1.pos, neg(d), f1.len), si);
-              const f2 = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, v.len + g + h)), axis: d }, pr));
+              const nx = r.steps[si + 1], tie = nx && nx.t === 'end' && nx.vTie; /* 밸브 면이 라인 끝(기존 배관·다음 장의 플랜지와 맞댐) → 바깥 플랜지는 기존 것 */
+              const f2 = mk('flange', Object.assign({ pos: R1(add3(v.pos, d, v.len + g + h)), axis: d }, pr, tie ? { ext: true } : {}));
               st.cur = add3(f2.pos, d, f2.len);
             } else { pipeTo(v.pos, si); st.cur = add3(v.pos, d, v.len); }
             st.cen = C; break;
@@ -292,6 +293,7 @@ RULES
           }
           case 'end': {
             const en = p.end || 'open';
+            if (p.vTie) { st.cur = C; st.cen = C; ended = true; break; } /* 앞 밸브의 면이 끝 (플랜지는 밸브 쪽에서 이미 놓음) */
             if (p.inlT && p.inlT.length && en !== 'blind' && en !== 'cap') { const q = layInl(C, d, p.inlT, st.nps), dv = P.DIR[d], L = (q.cur[0] - st.cur[0]) * dv.x + (q.cur[1] - st.cur[1]) * dv.y + (q.cur[2] - st.cur[2]) * dv.z;
               if (L < -1) errs.push({ ri, si, msg: '끝 너머 부품(' + p.inlT.map(x => x.t === 'strainer' ? '스트레이너' : x.t === 'reducer' ? '스웨지' : '밸브').join('·') + ')을 규격 길이로 놓으니 치수 ' + D + 'mm보다 ' + Math.round(-L) + 'mm 깁니다 — 스트레이너 면간 등 실제 길이 확인' }); else pipeTo(q.cur, si);
               st.cur = C; st.cen = C; ended = true; break; }
@@ -809,6 +811,9 @@ RULES
       const n = npsAt(ri, si);
       const a = si === 0 ? (r.start && r.start.tee ? 'tee' : r.startFl ? 'flange' : (s._wd.some(t => t <= 0.12) ? 'weld' : null)) : r.steps[si - 1].t;
       const b = s.t === 'end' ? (s._wd.some(t => t >= 0.88) ? 'weld' : null) : s.t;
+      /* 플랜지 밸브 바로 뒤가 라인 끝(배관·용접점 없음) = 밸브 면이 기존 배관·다음 장과 맞대는 곳 → 밸브 중심-끝 = 면간 절반 + 가스켓 절반 */
+      if (s.t === 'end' && a === 'valve' && vInv && !s._wd.some(t => t > 0.12 && t < 0.88) && (s.guess === 'flange' || s.end === 'flange')) {
+        const VL = stdVLen(r, si - 1, pvx); if (VL) { s.d = Math.round((VL / 2 + P.HGx(+W.R.cls || 150, 'RF', n)) * 10) / 10; s.vTie = true; s.okLen = true; s.auto = 'fit'; delete s.est; delete s.conf; } return; }
       if (![a, b].some(k => k === 'elbow' || k === 'tee' || k === 'tee_in')) return;
       if ((a === 'valve' || b === 'valve') && !vInv) return;
       const pa = si > 0 ? r.steps[si - 1] : null, ha = fitHalf(a, n, pa && pa.eang, pa, r, si - 1), hb = fitHalf(b, n, s.eang, s, r, si); if (ha == null || hb == null) return;
