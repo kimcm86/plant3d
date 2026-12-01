@@ -881,6 +881,8 @@ RULES
       const o = Object.assign({ type: 'valve' }, JSON.parse(JSON.stringify(P.DEF.valve || {})), { nps: +x.vnps || npsAt(W.R.runs.indexOf(r), si), vt, conn: 'flg', face: 'RF', cls: +W.R.cls || 150 });
       return +P.dflen(o) || 0; } catch (e) { return 0; }
   }
+  /* 플랜지 밸브와 맞대는 플랜지 사이 가스켓: 도면 치수 끝 = 플랜지 이음(가스켓 중심, 3D 이음점·다시 그린 ISO 치수와 같은 기준) → 밸브 중심까지 = 치수 + 가스켓 절반 + 밸브 길이 절반 */
+  function vGas(r, si, x) { try { if (['butterfly', 'wcheck'].includes(x.vt || x.vguess || 'gate')) return 0; return P.HGx(+W.R.cls || 150, 'RF', +x.vnps || npsAt(W.R.runs.indexOf(r), si)); } catch (e) { return 0; } }
   // 도면에서 읽은 치수: 확신이 높고 헷갈릴 숫자가 없으면 묻지 않고 넣음 (끝에 표에서 확인·수정)
   function ocrApply() {
     W.R.runs.forEach(r => r.steps.forEach((s, si) => {
@@ -889,9 +891,9 @@ RULES
       // 밸브 면간 치수가 따로 있으면 앞뒤 치수는 밸브 면까지 → 밸브 중심까지로 바꿈
       // 면간 치수가 없어도, 치수선 끝(화살표)이 밸브 중심 앞에서 끝나면 밸브 면까지 잰 것 → 규격 밸브 길이(B16.10) 절반을 더함
       const pv = si > 0 ? r.steps[si - 1] : null, p0 = si === 0 ? r._p0 : pv && pv._p;
-      const hf = (x, xi, side) => { if (!x || x.t !== 'valve') return 0; if (x.f2f && x.f2f.c >= 90) return x.f2f.v / 2;
+      const hf = (x, xi, side) => { if (!x || x.t !== 'valve') return 0; if (x.f2f && x.f2f.c >= 90) return x.f2f.v / 2 + vGas(r, xi, x);
         if (!faceDim(side === 'in' ? p0 : x._p, side === 'in' ? x._p : s._p, s.ocr, side)) return 0;
-        const L = stdVLen(r, xi, x); if (L) { s.faceAdd = (s.faceAdd || 0) + L / 2; return L / 2; } return 0; };
+        const L = stdVLen(r, xi, x); if (L) { const a = L / 2 + vGas(r, xi, x); s.faceAdd = (s.faceAdd || 0) + a; return a; } return 0; };
       s.faceAdd = 0;
       s.d = Math.round((+s.ocr.v + hf(s, si, 'in') + hf(pv, si - 1, 'out')) * 10) / 10;
       s.okLen = true; s.auto = 'ocr'; delete s.est; delete s.conf;
@@ -1108,9 +1110,9 @@ RULES
         pts = [prev, s._p]; mode = 'seg';
         const what = { elbow: '꺾이는 곳', flange: '플랜지', valve: '밸브 중심', tee: '갈라지는 곳', tee_in: '만나는 곳', reducer: '레듀서', end: '배관 끝', equip: '장치 노즐', inst: '계기' }[s.t] || '다음 지점';
         const rlg = rollOf(q.ri, q.si);
-        const oc0 = s.ocr, rr = W.R.runs[q.ri], pv0 = q.si > 0 ? rr.steps[q.si - 1] : null, p00 = q.si === 0 ? rr._p0 : pv0 && pv0._p, hf0 = (x, xi, side) => { if (!x || x.t !== 'valve') return 0; if (x.f2f) return x.f2f.v / 2; if (!oc0 || !faceDim(side === 'in' ? p00 : x._p, side === 'in' ? x._p : s._p, oc0, side)) return 0; return (stdVLen(rr, xi, x) || 0) / 2; }, adj = Math.round((hf0(s, q.si, 'in') + hf0(pv0, q.si - 1, 'out')) * 10) / 10;
+        const oc0 = s.ocr, rr = W.R.runs[q.ri], pv0 = q.si > 0 ? rr.steps[q.si - 1] : null, p00 = q.si === 0 ? rr._p0 : pv0 && pv0._p, hf0 = (x, xi, side) => { if (!x || x.t !== 'valve') return 0; if (x.f2f) return x.f2f.v / 2 + vGas(rr, xi, x); if (!oc0 || !faceDim(side === 'in' ? p00 : x._p, side === 'in' ? x._p : s._p, oc0, side)) return 0; const L = stdVLen(rr, xi, x); return L ? L / 2 + vGas(rr, xi, x) : 0; }, adj = Math.round((hf0(s, q.si, 'in') + hf0(pv0, q.si - 1, 'out')) * 10) / 10;
         const oc = oc0 && adj ? Object.assign({}, oc0, { v: Math.round((+oc0.v + adj) * 10) / 10 }) : oc0;
-        title = branchNote + `두 빨간 원 사이(→ ${what}) 길이는 몇 mm 인가요?` + (rlg ? ' <span class="wzt">비스듬한 구간 — 배관을 따라 잰 길이</span>' : '') + (oc ? ` <span class="wzt wzto">도면에서 읽은 값 <b>${oc.v}</b>${adj ? ` (도면 ${oc0.v}은 밸브 면까지 + 밸브 길이 절반 ${adj})` : ''} (확신 ${oc.c}%)${oc.amb ? ' · 근처에 다른 숫자도 있음' : ''} — 맞으면 다음, 틀리면 고치세요</span>` : '');
+        title = branchNote + `두 빨간 원 사이(→ ${what}) 길이는 몇 mm 인가요?` + (rlg ? ' <span class="wzt">비스듬한 구간 — 배관을 따라 잰 길이</span>' : '') + (oc ? ` <span class="wzt wzto">도면에서 읽은 값 <b>${oc.v}</b>${adj ? ` (도면 ${oc0.v}은 플랜지 면까지 + 밸브 길이 절반·가스켓 ${adj})` : ''} (확신 ${oc.c}%)${oc.amb ? ' · 근처에 다른 숫자도 있음' : ''} — 맞으면 다음, 틀리면 고치세요</span>` : '');
         body = `<div class="row wzs"><input id="wzd" type="number" inputmode="numeric" placeholder="도면 치수 (예: ${s.d})" value="${oc ? oc.v : ''}" style="font-size:22px;width:300px"><button data-wz="len" class="pri big">다음 ▶</button>${btn('len:skip', '치수가 안 보임 (어림값 ' + s.d + ' 사용)', 'ghost')}</div>
         <div class="wzno"><span>파란 띠가 배관이 아닌가요?</span>${btn('cut', '✕ 이 구간은 배관이 아님 (점선·치수선 등)', 'warn')}</div>`;
       } else if (q.phase === 'end') {
