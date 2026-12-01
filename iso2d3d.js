@@ -309,7 +309,7 @@ RULES
                 const nm = p.inlT.map(x => x.t === 'strainer' ? '스트레이너' : x.t === 'reducer' ? '스웨지' : '밸브').join('·'), ov = -L;
                 const sr = p.inlT.some(x => x.t === 'strainer') ? P.dflen(Object.assign({ type: 'strainer' }, JSON.parse(JSON.stringify(P.DEF.strainer)), { nps: q.nps, cls: +R.cls || 150, st: 'y', conn: 'flg', face: 'RF' })) : 0;
                 out.length = sv.n; id = sv.id; Object.keys(cnt).forEach(k => delete cnt[k]); Object.assign(cnt, sv.cnt);
-                if (sr && sr - ov >= sr * 0.6) { q = layInl(C, d, p.inlT, st.nps, ov); errs.push({ ri, si, lv: 'warn', msg: '끝 너머 ' + nm + ': 스트레이너 면간을 규격 ' + Math.round(sr) + ' → ' + Math.round(sr - ov) + ' mm로 줄여 치수 ' + D + 'mm에 맞춤 — 실제 스트레이너 면간 확인' }); }
+                if (sr && sr - ov >= 20) { /* 도면 치수가 우선 — 스트레이너 길이는 항상 줄여 맞춤 (현장도 스트레이너에 맞춰 배관 길이를 조절) */ q = layInl(C, d, p.inlT, st.nps, ov); errs.push({ ri, si, lv: 'info', msg: '끝 너머 ' + nm + ': 도면 치수 ' + D + 'mm 우선 — 스트레이너 면간을 ' + Math.round(sr) + ' → ' + Math.round(sr - ov) + ' mm로 맞춤' }); }
                 else { q = layInl(add3(C, d, ov), d, p.inlT, st.nps); errs.push({ ri, si, msg: '끝 너머 부품(' + nm + ')을 규격 길이로 놓으니 치수 ' + D + 'mm보다 ' + Math.round(ov) + 'mm 깁니다 — 앞 부품에 붙이고 끝을 ' + Math.round(ov) + 'mm 밖으로 놓음, 실제 길이 확인' }); }
                 L = along(q.cur, st.cur);
               }
@@ -342,7 +342,7 @@ RULES
     }
     left.forEach(i => errs.push({ ri: i, si: -1, msg: '시작점(티/다른 라인)을 찾지 못해 만들지 못함' }));
     const dm = { title: R.title || '', nt: (R.notes || []).join(' ') };
-    return { name: R.title || R.line_no || 'ISO 변환 모델', ln: LN, objs: out, cnt, dm, errs };
+    return { name: R.title || R.line_no || 'ISO 변환 모델', ln: LN, objs: out, cnt, dm, errs: errs.filter(e => e.lv !== 'info'), notes: errs.filter(e => e.lv === 'info') };
   }
 
   /* ---------------- 도면 이미지 준비 (전체 1장 + 4등분 확대 4장) ---------------- */
@@ -1494,7 +1494,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
       const ub = W.R.runs.reduce((n, r, i) => n + r.steps.filter((x, j) => x.t === 'end' && x.end === 'blind' && eq(npsAt(i, j))).length, 0);
       if (nb > ub) r0.startBlind = true; } } }
     inlResolve();
-    const b = buildRoute(W.R, W.src); W.bErrs = b.errs || [];
+    const b = buildRoute(W.R, W.src); W.bErrs = (b.errs || []).concat(b.notes || []);
     const tt = W.title || {}, me = { ln: W.R.line_no || tt.line_no || '', sht: tt.sht || null, of: tt.of || null };
     const ends = openEnds(W.R);
     // 도면에서 읽은 'SEE 2/3' 표시를 가까운 끝에 붙임
