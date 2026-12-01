@@ -194,7 +194,7 @@ RULES
         return { back, after: f2 ? add3(f2.pos, d, f2.len) : J };
       };
       /* 끝 너머 인라인 부품(스트레이너·스웨지 등): 바깥 면 F에서 안쪽으로 놓고, 배관이 닿을 안쪽 점·크기를 돌려줌. dOut = 바깥 방향, L = 안→밖 순서 */
-      const layInl = (F, dOut, L, nIn) => {
+      const layInl = (F, dOut, L, nIn, cut) => { /* cut: 스트레이너 면간을 이만큼 줄임 (치수에 맞추기) */
         const cls = +R.cls || 150, nOut = L.reduce((z, x) => x.t === 'reducer' ? +x.n2 : z, nIn), h = P.HGx(cls, 'RF', nOut);
         const f0 = mk('flange', { pos: R1(add3(F, dOut, -h)), axis: neg(dOut), nps: nOut, kind: fkOf(R, nOut), face: 'RF', ext: true });
         let cur = add3(f0.pos, neg(dOut), f0.len), cn = nOut;
@@ -203,7 +203,7 @@ RULES
           const hh = P.HGx(cls, 'RF', cn), pr = { nps: cn, kind: fkOf(R, cn), face: 'RF' };
           const f2 = mk('flange', Object.assign({ pos: [0, 0, 0], axis: dOut }, pr)); f2.pos = R1(add3(cur, dOut, -f2.len));
           const c = x.t === 'strainer' ? mk('strainer', { pos: [0, 0, 0], axis: dOut, nps: cn, st: 'y', conn: 'flg', face: 'RF' }) : mk('valve', { pos: [0, 0, 0], axis: dOut, nps: cn, vt: x.vt || 'gate', conn: 'flg', face: 'RF' });
-          c.len = P.dflen(c); c.pos = R1(add3(f2.pos, dOut, -2 * hh - c.len)); if (x.note) c.note = x.note;
+          c.len = P.dflen(c); if (cut && x.t === 'strainer') { c.len = Math.round((c.len - cut) * 10) / 10; cut = 0; } c.pos = R1(add3(f2.pos, dOut, -2 * hh - c.len)); if (x.note) c.note = x.note;
           const f1 = mk('flange', Object.assign({ pos: R1(add3(c.pos, dOut, -2 * hh)), axis: neg(dOut) }, pr));
           cur = add3(f1.pos, neg(dOut), f1.len);
         });
@@ -301,8 +301,19 @@ RULES
           case 'end': {
             const en = p.end || 'open';
             if (p.vTie) { st.cur = C; st.cen = C; ended = true; break; } /* 앞 밸브의 면이 끝 (플랜지는 밸브 쪽에서 이미 놓음) */
-            if (p.inlT && p.inlT.length && en !== 'blind' && en !== 'cap') { const q = layInl(C, d, p.inlT, st.nps), dv = P.DIR[d], L = (q.cur[0] - st.cur[0]) * dv.x + (q.cur[1] - st.cur[1]) * dv.y + (q.cur[2] - st.cur[2]) * dv.z;
-              if (L < -1) errs.push({ ri, si, msg: '끝 너머 부품(' + p.inlT.map(x => x.t === 'strainer' ? '스트레이너' : x.t === 'reducer' ? '스웨지' : '밸브').join('·') + ')을 규격 길이로 놓으니 치수 ' + D + 'mm보다 ' + Math.round(-L) + 'mm 깁니다 — 스트레이너 면간 등 실제 길이 확인' }); else pipeTo(q.cur, si);
+            if (p.inlT && p.inlT.length && en !== 'blind' && en !== 'cap') {
+              const dv = P.DIR[d], along = (u, v) => (u[0] - v[0]) * dv.x + (u[1] - v[1]) * dv.y + (u[2] - v[2]) * dv.z, sv = { n: out.length, id, cnt: Object.assign({}, cnt) };
+              let q = layInl(C, d, p.inlT, st.nps), L = along(q.cur, st.cur);
+              if (L < -1) { /* 규격 길이로 놓으니 치수보다 김 → 앞 부품(티·엘보)과 떨어지지 않게:
+                  ① 스트레이너가 있으면 면간(제조사마다 다름, 표준 없음)을 줄여 치수에 맞춤 ② 그래도 안 되면 앞 부품에 붙이고 끝을 그만큼 밖으로 */
+                const nm = p.inlT.map(x => x.t === 'strainer' ? '스트레이너' : x.t === 'reducer' ? '스웨지' : '밸브').join('·'), ov = -L;
+                const sr = p.inlT.some(x => x.t === 'strainer') ? P.dflen(Object.assign({ type: 'strainer' }, JSON.parse(JSON.stringify(P.DEF.strainer)), { nps: q.nps, cls: +R.cls || 150, st: 'y', conn: 'flg', face: 'RF' })) : 0;
+                out.length = sv.n; id = sv.id; Object.keys(cnt).forEach(k => delete cnt[k]); Object.assign(cnt, sv.cnt);
+                if (sr && sr - ov >= sr * 0.6) { q = layInl(C, d, p.inlT, st.nps, ov); errs.push({ ri, si, lv: 'warn', msg: '끝 너머 ' + nm + ': 스트레이너 면간을 규격 ' + Math.round(sr) + ' → ' + Math.round(sr - ov) + ' mm로 줄여 치수 ' + D + 'mm에 맞춤 — 실제 스트레이너 면간 확인' }); }
+                else { q = layInl(add3(C, d, ov), d, p.inlT, st.nps); errs.push({ ri, si, msg: '끝 너머 부품(' + nm + ')을 규격 길이로 놓으니 치수 ' + D + 'mm보다 ' + Math.round(ov) + 'mm 깁니다 — 앞 부품에 붙이고 끝을 ' + Math.round(ov) + 'mm 밖으로 놓음, 실제 길이 확인' }); }
+                L = along(q.cur, st.cur);
+              }
+              if (L >= -1) pipeTo(q.cur, si);
               st.cur = C; st.cen = C; ended = true; break; }
             if (en === 'blind' || en === 'flange') {
               const h = P.HGx(+R.cls || 150, 'RF', st.nps), pr = { nps: st.nps, kind: fkOf(R, st.nps), face: 'RF' };
@@ -1616,7 +1627,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
       else if (en === 'open' && !see) add('warn', '끝 처리', '"기존 배관 연결/용접"으로 두었습니다 — 근처에 다른 장 표시(SEE DWG)가 없으니 캡·플랜지·장치 연결이 아닌지 확인', at(ri, si, 'end'));
     }));
     // 0) 3D로 만들 때 맞지 않은 곳 (겹침·시작점 못 찾음 등)
-    (w.bErrs || []).forEach(e => add('err', '조립', e.msg, e.ri != null && e.si >= 0 ? at(e.ri, e.si, 'len') : e.ri != null ? { at: (e.ri + 1) + '번 배관' } : null));
+    (w.bErrs || []).forEach(e => add(e.lv || 'err', '조립', e.msg, e.ri != null && e.si >= 0 ? at(e.ri, e.si, 'len') : e.ri != null ? { at: (e.ri + 1) + '번 배관' } : null));
     // 2) 치수 근거
     R.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
       if (s.est) add('warn', '치수', '길이를 도면에서 못 읽어 그림 비율 어림값 ' + s.d + ' mm를 썼습니다', at(ri, si, 'len'));
