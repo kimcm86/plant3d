@@ -802,7 +802,7 @@ RULES
     const flL = P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: fk === 'wn' ? 'wn' : fk, cls }) + (fk === 'wn' ? 0 : NIP);
     if (kind === 'flange') return flL;
     if (kind === 'weld') return 0;
-    if (kind === 'valve' && x) { const L = stdVLen(r0, si0, x); if (!L) return null; return L / 2 + flL; } /* 플랜지 밸브: 면간 절반 + 가스켓 + 맞대는 WN 플랜지 */
+    if (kind === 'valve' && x) { const L = stdVLen(r0, si0, x); if (!L) return null; return L / 2 + P.HGx(cls, 'RF', n) + flL; } /* 밸브 면 ~ 플랜지 면(가스켓 절반) + 플랜지 면 ~ 이음면(절반)… 3D 만들 때와 같은 가스켓 2번 */ /* 플랜지 밸브: 면간 절반 + 가스켓 + 맞대는 WN 플랜지 */
     return null;
   }
   function autoLen() {
