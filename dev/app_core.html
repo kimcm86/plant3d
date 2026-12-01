@@ -242,7 +242,7 @@ function iso(mode){lastIso=mode;
  const SPm=isoSpool&&mode!=='sel',SP0=SPm?spoolsOf(set0,key):null,SH=mode==='sel'?[set0]:SPm?(SP0.length?SP0:[set0]):isoSheets(set0,key);if(isoPg>=SH.length)isoPg=SH.length-1;if(isoPg<0)isoPg=0;
  const set=SH[isoPg],shTxt=(isoPg+1)+'/'+SH.length;isoIds=set.map(x=>x.id);
  const dme=Object.assign({},DM0,dm[key]||{});if(!dme.st)dme.st=set.some(x=>x.trace)?'Y':'N';
- const mkcp=x=>{const pts=cpts(x),ex=[];if(x.type==='tee'){const pq=ports(x),a=pts[0],b=pts[1];ex.push([[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],pq[1].p])}return{x,pts,ex}},cp=set.map(mkcp);
+ const mkcp=x=>{const pts=x.type==='flange'&&x.kind==='bl'?(q=>[q,q])(ports(x)[0].p):cpts(x),ex=[];/* 블라인드는 면(‖)에서 선이 끝나게 — 두께만큼 선이 삐져나가지 않게 */if(x.type==='tee'){const pq=ports(x),a=pts[0],b=pts[1];ex.push([[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2],pq[1].p])}return{x,pts,ex}},cp=set.map(mkcp);
  const EXS=[];{const seen=new Set(set);let fr=set.filter(x=>!x.ex),dep=0;while(fr.length&&dep<60){const nx=[];fr.forEach(c=>conO(c).forEach(x=>{if(!seen.has(x)&&x.ex&&LIN.includes(x.type)){seen.add(x);EXS.push(x);nx.push(x)}}));fr=nx;dep++}}
  const ecp=EXS.map(mkcp);
  const EQC=[];{const seen={};joints().forEach(j=>{[[j.a,j.na,j.b],[j.b,j.nb,j.a]].forEach(([o,n,other])=>{if(EQ.includes(o.type)&&set.includes(other)){const k=o.id+'|'+n;if(seen[k])return;seen[k]=1;const pt=ports(o).find(q=>q.n===n);if(pt)EQC.push({o,n,p:pt.p,d:pt.d})}})})}
