@@ -82,7 +82,7 @@ button:hover{border-color:var(--ac)}button:focus-visible,input:focus-visible,sel
 @media(max-width:800px){main{flex-direction:column}#pal{width:auto;display:flex;flex-wrap:wrap;gap:4px;border-right:0;border-bottom:1px solid var(--bd)}#pal h4{display:none}#pal button{width:auto;margin:0}#vp{flex:none;height:44vh}#side{width:auto;flex:1;border-left:0}}
 .attg{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-top:12px}.attc{border:1px solid #ccc;border-radius:8px;padding:8px;background:#fff}.attc canvas{width:100%;height:auto;border:1px solid #ddd;background:#fff}.attn{font-weight:600;font-size:13px;margin:6px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.btnlike{display:inline-block;padding:6px 12px;border:1px solid #888;border-radius:6px;background:#f3f4f6;cursor:pointer}
 .btnlike2{display:inline-block;padding:5px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer;font-size:13px}#ver{font-size:11px;color:#64748b;margin-left:6px}#upd{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#0f766e;color:#fff;padding:10px 14px;border-radius:10px;z-index:50;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.2);font-size:14px}#upd button{background:#fff;color:#0f766e;border:0;border-radius:6px;padding:6px 10px;font-weight:600;cursor:pointer}
-button.pri{background:#0f766e;color:#fff;border-color:#0f766e}.row.acts{flex-wrap:wrap;gap:6px}.row.acts button{flex:0 0 auto;white-space:nowrap}.slbox [hidden]{display:none!important}.slbox{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.18);padding:12px 14px;font-size:13px;min-width:min(440px,92vw);max-width:92vw}.slbox .slh{margin-bottom:8px}.slbox .slr{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.slbox button{padding:4px 10px}.slbox button.on{background:#0f766e;color:#fff;border-color:#0f766e}.slbox .mut{color:#64748b}.slbox #slI{display:block;line-height:1.6}
+button.pri{background:#0f766e;color:#fff;border-color:#0f766e}.row.acts{flex-wrap:wrap;gap:6px}.row.acts button{flex:0 0 auto;white-space:nowrap}.slbox [hidden]{display:none!important}.rotb,.rnow{display:inline-flex;flex-direction:column;align-items:center;padding:2px 3px!important;min-width:0!important;line-height:1.1}.rotb img,.rnow img{width:64px;height:48px;display:block}.rotb small,.rnow small{font-size:11px;color:#475569}.rnow{border:1px dashed #cbd5e1;border-radius:6px;margin-right:2px}.rotb:disabled{opacity:.4}.slbox{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:40;background:#fff;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.18);padding:12px 14px;font-size:13px;min-width:min(440px,92vw);max-width:92vw}.slbox .slh{margin-bottom:8px}.slbox .slr{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px}.slbox button{padding:4px 10px}.slbox button.on{background:#0f766e;color:#fff;border-color:#0f766e}.slbox .mut{color:#64748b}.slbox #slI{display:block;line-height:1.6}
 .vzr{display:flex;gap:4px}.vzr button{flex:1;min-width:0;font-size:18px;line-height:1;padding:6px 0}
 .rkln{margin:0 0 8px}.rklnb{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:left;font-weight:600}.rklnb.on{border-color:#0f766e;color:#0f766e;background:#f0fdfa}.rklnp{border:1px solid #cbd5e1;border-radius:8px;padding:8px;margin-top:6px;background:#f8fafc}.rklnp input#rklnq{width:100%;box-sizing:border-box;margin-bottom:6px}.rklnl{max-height:200px;overflow:auto;display:flex;flex-direction:column;gap:1px;margin-top:6px}.rklnl label{display:flex;gap:6px;align-items:center;padding:4px 6px;border-radius:6px;cursor:pointer;font-size:13px}.rklnl label:hover{background:#eef2f7}.rklnl label.on{background:#ccfbf1}.rklnl label b{font-weight:500}.rklnl label span{margin-left:auto;font-size:11px;color:#b91c1c;font-weight:700}
 </style></head><body>
@@ -517,12 +517,12 @@ const ROTS=(()=>{const ax=[[1,0,0],[0,1,0],[0,0,1]],out=[],key=m=>m.join(',');co
 const mv3=(M,v)=>[M[0][0]*v[0]+M[0][1]*v[1]+M[0][2]*v[2],M[1][0]*v[0]+M[1][1]*v[1]+M[1][2]*v[2],M[2][0]*v[0]+M[2][1]*v[1]+M[2][2]*v[2]];
 const RAX={y:[[0,0,1],[0,1,0],[-1,0,0]],x:[[1,0,0],[0,0,-1],[0,1,0]],z:[[0,-1,0],[1,0,0],[0,0,1]]};
 const EQT=['drum','vessel','reactor','hx','pump','rack','platform','ladder','beam'];
-function rotObjs(l,M,pv){const isY=M[1][1]===1&&M[0][1]===0&&M[2][1]===0;let skip=0;
+function rotObjs(l,M,pv,dry){const isY=M[1][1]===1&&M[0][1]===0&&M[2][1]===0;let skip=0;
  l.forEach(o=>{if(EQT.includes(o.type)&&!isY){skip++;return}
   const d=[o.pos[0]-pv[0],o.pos[1]-pv[1],o.pos[2]-pv[2]],n=mv3(M,d);o.pos=[pv[0]+n[0],pv[1]+n[1],pv[2]+n[2]].map(v=>Math.round(v*10)/10);
   for(const k of Object.keys(o)){const v=o[k];if(typeof v==='string'&&k!=='face'&&k!=='tag'&&(v.length<=4||v.startsWith('v:'))&&DIR[v]){const w=mv3(M,[DIR[v].x,DIR[v].y,DIR[v].z]);o[k]=keyOf(V(w[0],w[1],w[2]))}}
   if(EQT.includes(o.type)){const t0=(o.rot||0)*Math.PI/180,ex=mv3(M,[Math.cos(t0),0,-Math.sin(t0)]);o.rot=((Math.round(Math.atan2(-ex[2],ex[0])*180/Math.PI))%360+360)%360}
-  rb(o)});return skip}
+  if(!dry)rb(o)});return skip}
 function rotSel(axis,sign){const l=selIds().map(get).filter(Boolean);if(!l.length)return;const b=[[1e9,1e9,1e9],[-1e9,-1e9,-1e9]];l.forEach(o=>ports(o).concat([{p:o.pos}]).forEach(q=>[0,1,2].forEach(i=>{b[0][i]=Math.min(b[0][i],q.p[i]);b[1][i]=Math.max(b[1][i],q.p[i])})));
  const pv=[0,1,2].map(i=>Math.round((b[0][i]+b[1][i])/2/10)*10);let M=RAX[axis];if(sign<0)M=M[0].map((_,i)=>M.map(r=>r[i]));
  const sk=rotObjs(l,M,pv);hl();rp();lg((l.length>1?l.length+'개':l[0].tag)+' '+({y:'수평',x:'X축',z:'Z축'})[axis]+' 90° 회전');if(sk)$('hint').textContent='장치(펌프·드럼 등)는 수평 회전만 됩니다. '+sk+'개는 그대로 두었습니다.'}
@@ -1038,8 +1038,9 @@ function dlFile(name,blob){if(DLC&&!/\.(gif|png|jpe?g|webp|mp4|webm|mov|txt|json
 function hint(){$('hint').textContent=objs.length?'드래그: 돌려 보기 · 휠·두 손가락 벌리기: 확대 · 두 손가락 끌기: 옮기기 · 부품 클릭: 선택 (A: 연결된 것 모두) · 자세한 조작법은 위 오른쪽 "? 조작법"':'왼쪽 목록에서 부품을 눌러 추가하세요. 배관·밸브를 선택한 상태에서 추가하면 그 끝에 이어 붙습니다.'}
 
 /* 추가·수정 */
+const INSN=['flange','valve','coupling','tee','strainer','reducer'];
 function add(type,how){
- if(!how&&(type==='flange'||type==='valve')&&ml.length<2){const P0=get(sid);if(P0&&P0.type==='pipe'){if(conns(P0).some(c=>!c)){addAsk(P0,type);return}slStart(P0,type);return}}
+ if(!how&&INSN.includes(type)&&ml.length<2){const P0=get(sid);if(P0&&P0.type==='pipe'){if(conns(P0).some(c=>!c)){addAsk(P0,type);return}slStart(P0,type);return}}
  if(how==='mid'){slStart(get(sid),type);return}
  if(type==='support'){const hp=get(sid);if(!hp||hp.type!=='pipe'){$('hint').textContent='서포트를 달 배관을 먼저 클릭해서 고른 뒤 "+ 서포트"를 누르세요.';return}
   const a=DIR[hp.axis]||V(1,0,0),k=Math.min(hp.len/2,Math.max(0,hp.len*.5)),o=Object.assign({id:nid++,type,status:'미착수',note:''},JSON.parse(JSON.stringify(DEF.support)));
@@ -1120,12 +1121,18 @@ function gapUI(){const o=get(sid);if(!o)return;const A=gapSet(o),ax=mainAx(A,o),
 /* 배관 사이 끼워넣기: 고른 배관을 두 개로 나누고 그 사이에 플랜지 한 쌍 / 플랜지형 밸브(+플랜지 2) / 용접형 밸브(SW·BW)를 넣음.
    부품은 이음점(포트)끼리 맞대어 차례로 놓으므로 가스켓·소켓 깊이가 자동 반영되고, 양쪽 배관 길이는 그만큼 줄어듦 */
 function insKit(P,kind,o){const L=line(P),fls=L.filter(x=>x.type==='flange'&&x.nps==P.nps),cnt0={};fls.forEach(x=>cnt0[x.kind||'wn']=(cnt0[x.kind||'wn']||0)+1);
- const fk=o.fk||Object.keys(cnt0).sort((a,b)=>cnt0[b]-cnt0[a])[0]||(P.nps<=1.5?'sw':'wn'),cl=+o.cls||+((L.find(x=>x.cls)||{}).cls)||150,base={nps:P.nps,cls:cl,face:'RF',ln:P.ln||'',ex:P.ex,status:P.status||'미착수',note:''};
- const F=s=>Object.assign(JSON.parse(JSON.stringify(DEF.flange)),base,{type:'flange',kind:fk,sgn:s}),Vv=c=>Object.assign(JSON.parse(JSON.stringify(DEF.valve)),base,{type:'valve',vt:o.vt||'gate',conn:c,sgn:1});
- return kind==='fp'?[F(-1),F(1)]:kind==='fv'?[F(-1),Vv('flg'),F(1)]:[Vv(o.wc||(sbi(P.nps)>=0?'sw':'bw'))]}
+ const fk=o.fk||Object.keys(cnt0).sort((a,b)=>cnt0[b]-cnt0[a])[0]||(P.nps<=1.5?'sw':'wn'),cl=+o.cls||+((L.find(x=>x.cls)||{}).cls)||150,base={nps:P.nps,cls:cl,face:'RF',ln:P.ln||'',ex:P.ex,status:P.status||'미착수',note:''},sb=sbi(P.nps)>=0;
+ const D0=t=>JSON.parse(JSON.stringify(DEF[t])),F=s=>Object.assign(D0('flange'),base,{type:'flange',kind:fk,sgn:s}),Vv=c=>Object.assign(D0('valve'),base,{type:'valve',vt:o.vt||'gate',conn:c,sgn:1});
+ if(kind==='fp')return[F(-1),F(1)];if(kind==='fv')return[F(-1),Vv('flg'),F(1)];if(kind==='wv')return[Vv(o.wc||(sb?'sw':'bw'))];
+ if(kind==='cp')return[Object.assign(D0('coupling'),base,{type:'coupling',ce:'sw',sgn:1})];
+ if(kind==='te'){const t=Object.assign(D0('tee'),base,{type:'tee',nps2:+o.n2||P.nps,ce:sb?(o.ce||'sw'):'bw',branch:o.br||'+Y',sgn:1});return[t]}
+ if(kind==='st'){const c=o.sc||'flg',t=Object.assign(D0('strainer'),base,{type:'strainer',st:o.stt||'y',conn:c,sgn:1});return c==='flg'?[F(-1),t,F(1)]:[t]}
+ if(kind==='rd')return[Object.assign(D0('reducer'),base,{type:'reducer',nps:P.nps,nps2:+o.n2,rt:o.rt||'conc',ce:sb?'sw':'bw',sgn:o.sm==='s'?-1:1})];
+ return[]}
+const insF=(m,op)=>m==='st'?(op.sc==='flg'?'스트레이너 플랜지 면':'스트레이너 끝'):INSF[m];
 function insPlan(P,items,ref,dist){const a=DIR[P.axis]||V(1,0,0),neg=V(-a.x,-a.y,-a.z),ax=k=>Object.keys(DIR).find(q=>DIR[q].distanceTo(k)<1e-6);
  let S=0;const sp=items.map(c=>{c.axis=ax(c.sgn<0?neg:a);c.pos=[0,0,0];c.len=dflen(c);const pr=ports(c).map(q=>q.p[0]*a.x+q.p[1]*a.y+q.p[2]*a.z),e0=Math.min(...pr),e1=Math.max(...pr);const r={c,e0,w:e1-e0};S+=r.w;return r});
- const rf=insRef(P),oW=rf[0].o,oE=rf[1].o,fw=(sp.length>1?sp[0].w:0)+oW,fe=(sp.length>1?sp[sp.length-1].w:0)+oE,s0=ref==='c'?dist-S/2:ref==='e'?P.len-S-(dist-fe):dist-fw;
+ const rf=insRef(P),oW=rf[0].o,oE=rf[1].o,ctr=sp.length===1&&['tee','coupling'].includes(sp[0].c.type),fw=(sp.length>1?sp[0].w:ctr?sp[0].w/2:0)+oW,fe=(sp.length>1?sp[sp.length-1].w:ctr?sp[0].w/2:0)+oE,s0=ref==='c'?dist-S/2:ref==='e'?P.len-S-(dist-fe):dist-fw;
  return{a,sp,S,s0,l1:s0,l2:P.len-s0-S,fw,fe,dW:s0+fw,dE:P.len-s0-S+fe}}
 /* 배관 양 끝의 치수 기준점: 플랜지면 그 플랜지 면, 엘보·티면 중심(작업점), 그 밖엔 이음점. o = 배관 끝에서 기준점까지 바깥쪽 거리 */
 function insRef(P){const a=DIR[P.axis]||V(1,0,0),pp=ports(P),r=[];[1,0].forEach(i=>{const e=pp[i].p,sg=i?-1:1;let o=0,nm='',k='배관 끝';
@@ -1135,7 +1142,7 @@ function insRef(P){const a=DIR[P.axis]||V(1,0,0),pp=ports(P),r=[];[1,0].forEach(
  r.push({o,n:nm?nm+' '+k:k})});return r}
 function insEnds(P){const a=DIR[P.axis],en=k=>GDN[k]?GDN[k].replace(/ \(.\)/,'')+'쪽':'',cn=conns(P);
  const rf=insRef(P);return[en(Object.keys(DIR).find(k=>DIR[k].distanceTo(a.clone().negate())<1e-6))+' '+rf[0].n,en(P.axis)+' '+rf[1].n]}
-const INSF={fp:'플랜지 면',fv:'밸브 플랜지 면',wv:'밸브 끝(용접점)'};
+const INSF={fp:'플랜지 면',fv:'밸브 플랜지 면',wv:'밸브 끝(용접점)',cp:'커플링 중심',te:'티 중심',rd:'레듀서 끝'};
 function insUI(){const P=get(sid);if(!P||P.type!=='pipe')return;const a=DIR[P.axis],en=k=>GDN[k]?GDN[k].replace(/ \(.\)/,'')+'쪽':'';
  const sN=en(Object.keys(DIR).find(k=>DIR[k].distanceTo(a.clone().negate())<1e-6)),eN=en(P.axis),sb=sbi(P.nps)>=0,ln=line(P);
  const fk0=(ln.find(x=>x.type==='flange'&&x.nps==P.nps)||{}).kind||(P.nps<=1.5?'sw':'wn'),cl0=+((ln.find(x=>x.cls)||{}).cls)||150;
@@ -1159,36 +1166,87 @@ function insDo(P,k,op,ref,dist){const a=DIR[P.axis]||V(1,0,0),pl=insPlan(P,insKi
   pl.sp.forEach(r=>{const c=r.c;delete c.sgn;c.id=nid++;cnt[c.type]=(cnt[c.type]||0)+1;c.tag=T[c.type].p+'-'+String(cnt[c.type]).padStart(3,'0');c.pos=at(cur-r.e0);cur+=r.w;objs.push(c);rb(c);nw.push(c)});
   const P2=JSON.parse(JSON.stringify(P));if(pl.l2>=.5){P2.id=nid++;cnt.pipe=(cnt.pipe||0)+1;P2.tag=T.pipe.p+'-'+String(cnt.pipe).padStart(3,'0');P2.pos=at(cur);P2.len=Math.round((P.len-cur)*10)/10;objs.push(P2);rb(P2)}
   if(pl.l1>=.5){P.len=Math.round(pl.s0*10)/10;rb(P)}else{sc.remove(gm[P.id]);delete gm[P.id];objs=objs.filter(x=>x!==P)}
-  setSel(nw.map(x=>x.id));const nm={fp:'플랜지 한 쌍',fv:'플랜지형 밸브',wv:'용접형 밸브'}[k];lg(P.tag+'에 '+nm+' 끼워넣기 ('+nw.map(x=>x.tag).join(', ')+')');$('hint').textContent=nm+'를 끼워 넣었습니다. 양쪽 배관 길이가 자동으로 줄었습니다.';return true}
+  setSel(nw.map(x=>x.id));const nm={fp:'플랜지 한 쌍',fv:'플랜지형 밸브',wv:'용접형 밸브',cp:'커플링',te:'티',st:'스트레이너',rd:'레듀서'}[k];lg(P.tag+'에 '+nm+' 끼워넣기 ('+nw.map(x=>x.tag).join(', ')+')');$('hint').textContent=nm+'를 끼워 넣었습니다. 양쪽 배관 길이가 자동으로 줄었습니다.';return{nw,P1:pl.l1>=.5?P:null,P2:pl.l2>=.5?P2:null}}
 /* 배관 위에서 밀어 위치 잡기: 배관을 고른 뒤 왼쪽 목록에서 밸브·플랜지를 누르면 그 배관 위를 마우스로 왔다갔다하며 놓을 곳을 고름.
    거리(mm)를 직접 넣어도 됨 · 클릭/Enter: 확정 · Esc: 취소 */
 /* 배관을 고른 채 왼쪽에서 플랜지·밸브를 누를 때: 열린 끝에 새로 붙이기(신설) / 배관 중간에 끼워넣기(추가) 고르기 */
-function addAsk(P,type){if(SL)slEnd(0);const o=$('slbox');if(o)o.remove();const B=document.createElement('div');B.id='slbox';B.className='slbox';const nm=type==='flange'?'플랜지':'밸브';
+function addAsk(P,type){if(SL)slEnd(0);const o=$('slbox');if(o)o.remove();const B=document.createElement('div');B.id='slbox';B.className='slbox';const nm=SLN[type]||type;
  B.innerHTML=`<div class='slh'><b>${nm}</b> · ${EH(P.tag)} ${nf(P.nps)} — 어떻게 넣을까요?</div><div class='slr'><button id='aaE' class='pri'>배관 끝에 새로 붙이기 (신설)</button><button id='aaM'>배관 중간에 끼워넣기 (추가)</button><button id='aaN'>취소</button></div><div class='slr mut'>1: 끝에 붙이기 · 2: 중간에 끼워넣기 · Esc: 취소</div>`;
  document.body.appendChild(B);const go=h=>{B.remove();removeEventListener('keydown',kk,true);if(h)add(type,h)},kk=e=>{if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;if(e.key==='1'){e.preventDefault();go('end')}if(e.key==='2'){e.preventDefault();go('mid')}if(e.key==='Escape')go(0)};
  $('aaE').onclick=()=>go('end');$('aaM').onclick=()=>go('mid');$('aaN').onclick=()=>go(0);addEventListener('keydown',kk,true)}
+/* 레듀서 끼워넣은 뒤: 작아지는 쪽을 새 크기로. 엘보·티 중심(작업점)은 그대로 두고, 부품 크기만 바꾼 뒤 배관 길이로 다시 이어 붙임.
+   멈춤: 다른 레듀서·장치·이 라인이 가지로 들어가는 티(→ 그 티의 가지 크기만 바꿈). 티를 지나면 본관만 따라가고, 가지 배관은 길이만 맞춤 */
+const near3=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])<3;
+function wpt(o){const pp=ports(o);if(o.type==='tee'){const a=DIR[o.axis];return[0,1,2].map(i=>o.pos[i]+a.getComponent(i)*o.len/2)}
+ if(o.type==='elbow'){const a=DIR[o.axis],ps=pp[1].p,pe=pp[0].p,u=pp[0].d,w=[pe[0]-ps[0],pe[1]-ps[1],pe[2]-ps[2]],au=a.dot(u),wa=w[0]*a.x+w[1]*a.y+w[2]*a.z,wu=w[0]*u.x+w[1]*u.y+w[2]*u.z,t=Math.abs(1-au*au)<1e-6?wa:(wa-wu*au)/(1-au*au);return[0,1,2].map(i=>ps[i]+a.getComponent(i)*t)}return null}
+function rdAfter(r,op){const R=r.nw[0],dn=op.sm==='s'?r.P1:r.P2,nn=+op.n2,warn=[];if(!R)return;const Rp=ports(R)[0];
+ if(!dn)return'레듀서를 넣었습니다 (작은 쪽에 배관이 없어 크기 바꾸기는 하지 않음).';
+ // 작은 쪽 묶음 찾기
+ const D=[dn],edge=new Set(),stop=[];
+ if(op.pr){const st=[dn];while(st.length){const c=st.pop();ports(c).forEach((m,mi)=>{if(c.type==='tee'&&mi===1)return;for(const x of objs){if(x===c||x===R||D.includes(x))continue;const xp=ports(x),j=xp.findIndex(q=>near3(q.p,m.p));if(j<0)continue;
+    if(!LIN.includes(x.type)||x.type==='reducer'){stop.push(x);continue}if(x.type==='tee'&&j===1){x.nps2=nn;rb(x);stop.push(x);continue}
+    if(+x.nps!==+R.nps&&x.type!=='pipe'){stop.push(x);continue}D.push(x);st.push(x)}})}}
+ D.forEach(c=>{if(c.type==='tee')ports(c).forEach((m,mi)=>{if(mi!==1)return;objs.forEach(x=>{if(x.type==='pipe'&&!D.includes(x)&&ports(x).some(q=>near3(q.p,m.p)))edge.add(x)})})});
+ // 옛 연결 기록 (배관 양끝 → 이웃 부품·포트)
+ const dj=ports(dn).map(m=>Math.hypot(m.p[0]-Rp.p[0],m.p[1]-Rp.p[1],m.p[2]-Rp.p[2])),dI=dj[0]<dj[1]?0:1;
+ const all=D.concat([...edge]),nb=new Map();all.filter(x=>x.type==='pipe').forEach(pp=>{nb.set(pp,ports(pp).map((m,mi)=>{if(pp===dn&&mi===dI)return{o:R,j:0};for(const x of objs){if(x===pp)continue;const j=ports(x).findIndex(q=>near3(q.p,m.p));if(j>=0)return{o:x,j}}return{fix:m.p.slice()}}))});
+ // 부품끼리 맞붙은 묶음(배관 아닌 것) — 엘보·티가 있으면 그 중심 기준, 없으면 가운데 기준
+ const non=D.filter(x=>x.type!=='pipe'),seen=new Set(),cl=[];non.forEach(x=>{if(seen.has(x))return;const g=[x];seen.add(x);for(let i=0;i<g.length;i++){const c=g[i];ports(c).forEach(m=>non.forEach(y=>{if(!seen.has(y)&&ports(y).some(q=>near3(q.p,m.p))){seen.add(y);g.push(y)}}))}cl.push(g)});
+ const lk=new Map();cl.forEach(g=>{const f=g.find(x=>x.type==='elbow'||x.type==='tee');const rel=[];g.forEach(x=>g.forEach(y=>{if(x===y)return;const xp=ports(x),yp=ports(y);xp.forEach((m,i)=>yp.forEach((q,j)=>{if(near3(m.p,q.p))rel.push([x,i,y,j])}))}));
+  const ext=g.flatMap(x=>ports(x).map(q=>q.p)),mid=[0,1,2].map(i=>(Math.min(...ext.map(p=>p[i]))+Math.max(...ext.map(p=>p[i])))/2);lk.set(g,{f,c:f?wpt(f):mid,rel})});
+ // ECC: 작은 쪽 중심선이 위·아래로 비켜남 → 묶음 전체를 그만큼 옮김
+ // 크기 바꾸기
+ D.forEach(x=>{x.nps=nn;if(x.type==='tee')x.nps2=Math.min(+x.nps2||nn,nn);if(x.type==='elbow'||x.type==='tee'||x.type==='cap')x.ce=sbi(nn)>=0?(x.ce||'sw'):'bw';if(['flange','valve','strainer','coupling','trap'].includes(x.type))x.len=dflen(x)});
+ const dq=ports(dn)[dj[0]<dj[1]?0:1].p,off=[Rp.p[0]-dq[0],Rp.p[1]-dq[1],Rp.p[2]-dq[2]];
+ cl.forEach(g=>{const L=lk.get(g),c=L.c.map((v,i)=>v+off[i]);let place=[];
+  if(L.f){const f=L.f;const w0=wpt(f);f.pos=f.pos.map((v,i)=>v+c[i]-w0[i]);place=[f]}else{place=[g[0]]}
+  const done=new Set(place);let ch=true;while(ch){ch=false;L.rel.forEach(([x,i,y,j])=>{if(done.has(x)&&!done.has(y)){const a=ports(x)[i].p,b=ports(y)[j].p;y.pos=y.pos.map((v,k)=>v+a[k]-b[k]);done.add(y);ch=true}})}
+  if(!L.f){const ext=g.flatMap(x=>ports(x).map(q=>q.p)),mid=[0,1,2].map(i=>(Math.min(...ext.map(p=>p[i]))+Math.max(...ext.map(p=>p[i])))/2);g.forEach(x=>x.pos=x.pos.map((v,k)=>v+c[k]-mid[k]))}
+  g.forEach(x=>x.pos=x.pos.map(v=>Math.round(v*10)/10))});
+ // 배관 다시 이어 붙이기
+ all.filter(x=>x.type==='pipe').forEach(pp=>{const e=nb.get(pp).map(n=>n.o?ports(n.o)[n.j].p:n.fix.map((v,i)=>D.includes(pp)?v+off[i]:v)),A=DIR[pp.axis],st=e[1],en=e[0],d=[en[0]-st[0],en[1]-st[1],en[2]-st[2]],L=d[0]*A.x+d[1]*A.y+d[2]*A.z;
+  pp.pos=st.map(v=>Math.round(v*10)/10);if(L<1){warn.push(pp.tag+' 길이가 모자람('+Math.round(L)+' mm)');pp.len=Math.max(1,Math.round(L*10)/10)}else pp.len=Math.round(L*10)/10;
+  const side=Math.hypot(d[0]-A.x*L,d[1]-A.y*L,d[2]-A.z*L);if(side>2)warn.push(pp.tag+' 축이 '+Math.round(side)+' mm 어긋남')});
+ all.forEach(rb);stop.filter(x=>x.type!=='tee'&&LIN.includes(x.type)&&+x.nps!==nn).forEach(x=>warn.push(x.tag+' ('+nf(x.nps)+') 앞에서 멈춤 — 크기 확인'));
+ if([...edge].length)warn.push('가지 배관 '+[...edge].length+'개는 길이만 맞춤 (가지 크기는 그대로)');
+ lg('레듀서 '+R.tag+' → 작은 쪽 '+D.length+'개 부품 '+nf(nn)+'로 바꿈');return'레듀서를 넣고 작은 쪽 '+D.length+'개 부품을 '+nf(nn)+'로 바꿨습니다.'+(warn.length?' 확인: '+warn.join(' · '):'')}
 var SL=null;
-function slEnd(k){if(!SL)return;const s0=SL;s0.pv.forEach(id=>{if(gm[id]){sc.remove(gm[id]);delete gm[id]}});rdD=1;const b=$('slbox');if(b)b.remove();SL=null;if(k){insDo(s0.P,s0.mode,s0.op,'c',s0.t);rp()}else $('hint').textContent='끼워넣기를 취소했습니다.'}
+function slEnd(k){if(!SL)return;const s0=SL;s0.pv.forEach(id=>{if(gm[id]){sc.remove(gm[id]);delete gm[id]}});rdD=1;const b=$('slbox');if(b)b.remove();SL=null;if(k){const r=insDo(s0.P,s0.mode,s0.op,'c',s0.t);let m='';if(r&&s0.mode==='rd')m=rdAfter(r,s0.op);rp();if(m)$('hint').textContent=m}else $('hint').textContent='끼워넣기를 취소했습니다.'}
 function slDraw(){const P=SL.P,a=DIR[P.axis]||V(1,0,0),pl0=insPlan(P,insKit(P,SL.mode,SL.op),'c',SL.t),h=pl0.S/2;SL.S=pl0.S;
  if(P.len<pl0.S){SL.t=P.len/2}else SL.t=Math.min(Math.max(SL.t,h),P.len-h);const pl=insPlan(P,insKit(P,SL.mode,SL.op),'c',SL.t);
  SL.pv.forEach(id=>{if(gm[id]){sc.remove(gm[id]);delete gm[id]}});SL.pv=[];let cur=pl.s0;
  pl.sp.forEach((r,i)=>{const c=r.c;delete c.sgn;c.id='sl'+i;c.pos=[0,1,2].map(j=>P.pos[j]+a.getComponent(j)*(cur-r.e0));cur+=r.w;rb(c);SL.pv.push(c.id)});
- const ok=P.len>=pl.S-.5,r=SL.ref==='e',v=Math.round(r?pl.dE:pl.dW),i=$('slD');if(i&&document.activeElement!==i)i.value=v;$('slFn').textContent=INSF[SL.mode];
- $('slI').innerHTML=ok?`${SL.nm[0]} → ${INSF[SL.mode]} <b>${Math.round(pl.dW)}</b> mm · ${SL.nm[1]} → ${INSF[SL.mode]} <b>${Math.round(pl.dE)}</b> mm<br>넣는 부품 ${Math.round(pl.S*10)/10} mm · 남는 배관 ${Math.round(Math.max(0,pl.l1))} + ${Math.round(Math.max(0,pl.l2))} mm`:`<b style='color:#b91c1c'>배관이 짧아 들어가지 않습니다</b> (부품 ${Math.round(pl.S)} mm)`;$('slOk').disabled=!ok}
-function slStart(P,type){if(SL)slEnd(0);const a=DIR[P.axis],sb=sbi(P.nps)>=0,ln=line(P),en=k=>GDN[k]?GDN[k].replace(/ \(.\)/,'')+'쪽':'';
- const nm=insEnds(P);
- SL={P,type,mode:type==='flange'?'fp':(sb?'wv':'fv'),op:{vt:'gate',wc:sb?'sw':'bw',fk:(ln.find(x=>x.type==='flange'&&x.nps==P.nps)||{}).kind||(P.nps<=1.5?'sw':'wn'),cls:+((ln.find(x=>x.cls)||{}).cls)||150},t:P.len/2,ref:'s',pv:[],nm};
+ const ok=P.len>=pl.S-.5,r=SL.ref==='e',v=Math.round(r?pl.dE:pl.dW),i=$('slD');if(i&&document.activeElement!==i)i.value=v;$('slFn').textContent=insF(SL.mode,SL.op);
+ $('slI').innerHTML=ok?`${SL.nm[0]} → ${insF(SL.mode,SL.op)} <b>${Math.round(pl.dW)}</b> mm · ${SL.nm[1]} → ${insF(SL.mode,SL.op)} <b>${Math.round(pl.dE)}</b> mm<br>넣는 부품 ${Math.round(pl.S*10)/10} mm · 남는 배관 ${Math.round(Math.max(0,pl.l1))} + ${Math.round(Math.max(0,pl.l2))} mm`:`<b style='color:#b91c1c'>배관이 짧아 들어가지 않습니다</b> (부품 ${Math.round(pl.S)} mm)`;$('slOk').disabled=!ok}
+const SLN={flange:'플랜지 한 쌍',valve:'밸브',coupling:'커플링',tee:'티',strainer:'스트레이너',reducer:'레듀서'};
+function slStart(P,type){if(SL)slEnd(0);const a=DIR[P.axis],sb=sbi(P.nps)>=0,ln=line(P),nm=insEnds(P),si=SZ.findIndex(z=>z[0]==P.nps);
+ const prp=Object.keys(GDN).filter(k=>Math.abs(DIR[k].dot(a))<.5),sm=SZ.filter(z=>z[0]<P.nps).map(z=>z[0]);
+ const mode={flange:'fp',valve:sb?'wv':'fv',coupling:'cp',tee:'te',strainer:'st',reducer:'rd'}[type];
+ if(type==='reducer'&&!sm.length){$('hint').textContent='이보다 작은 크기가 없어 레듀서를 넣을 수 없습니다.';return}
+ SL={P,type,mode,op:{vt:'gate',wc:sb?'sw':'bw',fk:(ln.find(x=>x.type==='flange'&&x.nps==P.nps)||{}).kind||(P.nps<=1.5?'sw':'wn'),cls:+((ln.find(x=>x.cls)||{}).cls)||150,
+  n2:type==='reducer'?sm[sm.length-1]:P.nps,br:prp.includes('+Y')?'+Y':prp[0],ce:'sw',sc:sb?'sw':'flg',stt:'y',rt:'conc',sm:'e',pr:true},t:P.len/2,ref:'s',pv:[],nm};
  const B=document.createElement('div');B.id='slbox';B.className='slbox';
- const tg=(g,arr,cur)=>arr.map(([k,v])=>`<button data-${g}='${k}' class='${k===cur?'on':''}'>${v}</button>`).join('');
- B.innerHTML=`<div class='slh'><b>${type==='flange'?'플랜지 한 쌍':'밸브'}</b> · ${EH(P.tag)} ${nf(P.nps)} 위에서 마우스로 움직여 위치를 고르세요</div>
- ${type==='valve'?`<div class='slr'>${tg('slm',[['fv','플랜지형'],['wv:sw','SW 용접'],['wv:bw','BW 용접']],SL.mode==='fv'?'fv':'wv:'+SL.op.wc)}<select id='slV'>${Object.entries(VT).filter(([k])=>!['butterfly','wcheck','ctrl'].includes(k)).map(([k,v])=>`<option value='${k}'>${v}</option>`).join('')}</select></div>`:''}
- <div class='slr' id='slFr'${SL.mode==='wv'?' hidden':''}>플랜지 ${tg('slf',[['wn','WN'],['sw','SW'],['so','SO']],SL.op.fk)}</div>
+ const tg=(g,arr,cur)=>arr.map(([k,v])=>`<button data-${g}='${k}' class='${k===cur?'on':''}'>${v}</button>`).join(''),os=(arr,cur)=>arr.map(([k,v])=>`<option value='${k}'${k==cur?' selected':''}>${v}</option>`).join('');
+ const vtO=Object.entries(VT).filter(([k])=>!['butterfly','wcheck','ctrl'].includes(k));
+ let ex='';
+ if(type==='valve')ex=`<div class='slr'>${tg('slm',[['fv','플랜지형'],['wv:sw','SW 용접'],['wv:bw','BW 용접']],SL.mode==='fv'?'fv':'wv:'+SL.op.wc)}<select data-op='vt'>${os(vtO,'gate')}</select></div>`;
+ if(type==='strainer')ex=`<div class='slr'>${tg('slc',[['flg','플랜지형'],['sw','SW 용접'],['bw','BW 용접']],SL.op.sc)}<select data-op='stt'>${os([['y','Y형'],['t','T형'],['bk','바스켓']],'y')}</select></div>`;
+ if(type==='tee')ex=`<div class='slr'>가지 크기 <select data-op='n2'>${os(SZ.filter(z=>z[0]<=P.nps).map(z=>[z[0],nf(z[0])]),P.nps)}</select> 가지 방향 ${tg('slb',prp.map(k=>[k,GDN[k].replace(/ \(.\)/,'')]),SL.op.br)}</div>`;
+ if(type==='reducer')ex=`<div class='slr'>작아지는 쪽 <select data-op='sm'>${os([['s',nm[0].split(' ')[0]],['e',nm[1].split(' ')[0]]],'e')}</select> 작은 크기 <select data-op='n2'>${os(sm.map(z=>[z,nf(z)]),SL.op.n2)}</select> <select data-op='rt'>${os([['conc','CONC (동심)'],['fot','ECC 위 평평(FOT)'],['fob','ECC 아래 평평(FOB)']],'conc')}</select></div>
+  <div class='slr'><label><input type='checkbox' data-op='pr' checked> 작아지는 쪽 라인을 끝까지 같은 크기로 바꾸기</label></div><div class='slr mut'>엘보·티 중심은 그대로 두고 배관 길이로 맞춥니다 (다음 레듀서·장치·다른 크기 가지 앞에서 멈춤).</div>`;
+ const flr=['valve','strainer','flange'].includes(type);
+ B.innerHTML=`<div class='slh'><b>${SLN[type]}</b> · ${EH(P.tag)} ${nf(P.nps)} 위에서 마우스로 움직여 위치를 고르세요</div>${ex}
+ ${flr?`<div class='slr' id='slFr'>플랜지 ${tg('slf',[['wn','WN'],['sw','SW'],['so','SO']],SL.op.fk)}</div>`:''}
  <div class='slr'><select id='slR'><option value='s'>${nm[0]}에서</option><option value='e'>${nm[1]}에서</option></select> 가까운 <span id='slFn'></span>까지 <input id='slD' type='number' style='width:90px'> mm</div>
  <div class='slr mut' id='slI'></div><div class='slr'><button id='slOk' class='pri'>확정 (클릭·Enter)</button><button id='slNo'>취소 (Esc)</button></div>`;
  document.body.appendChild(B);
- B.addEventListener('click',e=>{const m=e.target.dataset.slm,f=e.target.dataset.slf;if(m){const[k,w]=m.split(':');SL.mode=k;if(w)SL.op.wc=w;B.querySelectorAll('[data-slm]').forEach(x=>x.classList.toggle('on',x===e.target));$('slFr').hidden=k==='wv';slDraw()}
-  if(f){SL.op.fk=f;B.querySelectorAll('[data-slf]').forEach(x=>x.classList.toggle('on',x===e.target));slDraw()}if(e.target.id==='slOk')slEnd(1);if(e.target.id==='slNo')slEnd(0)});
- if($('slV'))$('slV').onchange=()=>{SL.op.vt=$('slV').value;slDraw()};$('slR').onchange=()=>{SL.ref=$('slR').value;$('slD').blur();slDraw()};
+ const flv=()=>{if($('slFr'))$('slFr').hidden=SL.mode==='wv'||(SL.mode==='st'&&SL.op.sc!=='flg')};flv();
+ const on=(g,el)=>B.querySelectorAll('[data-'+g+']').forEach(x=>x.classList.toggle('on',x===el));
+ B.addEventListener('click',e=>{const d=e.target.dataset;if(d.slm){const[k,w]=d.slm.split(':');SL.mode=k;if(w)SL.op.wc=w;on('slm',e.target);flv();slDraw()}
+  if(d.slc){SL.op.sc=d.slc;on('slc',e.target);flv();slDraw()}if(d.slb){SL.op.br=d.slb;on('slb',e.target);slDraw()}
+  if(d.slf){SL.op.fk=d.slf;on('slf',e.target);slDraw()}if(e.target.id==='slOk')slEnd(1);if(e.target.id==='slNo')slEnd(0)});
+ B.querySelectorAll('[data-op]').forEach(el=>el.onchange=()=>{const k=el.dataset.op;SL.op[k]=el.type==='checkbox'?el.checked:el.value;slDraw()});
+ $('slR').onchange=()=>{SL.ref=$('slR').value;$('slD').blur();slDraw()};
  $('slD').oninput=()=>{const v=+$('slD').value;if(!(v>=0))return;const pl=insPlan(P,insKit(P,SL.mode,SL.op),SL.ref,v);SL.t=pl.s0+pl.S/2;slDraw()};
  $('slD').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();slEnd(1)}if(e.key==='Escape')slEnd(0)};
  slInit();slDraw();$('hint').textContent='배관 위에서 마우스를 움직여 위치를 고르고 클릭하면 확정 (거리 직접 입력 가능 · Esc 취소)'}
@@ -1211,7 +1269,20 @@ function pal(){let cl={};try{cl=JSON.parse(localStorage.getItem('p3d_palc')||'{}
  $('pal').querySelectorAll('.pg h4').forEach(h=>h.onclick=()=>{const g=h.parentNode;g.classList.toggle('cl');const c={};document.querySelectorAll('#pal .pg.cl').forEach(x=>c[x.dataset.g]=1);try{localStorage.setItem('p3d_palc',JSON.stringify(c))}catch(e){}});
  $('leg').innerHTML=Object.keys(ST).map(k=>'<span><i style="background:#'+ST[k].toString(16).padStart(6,'0')+'"></i>'+k+'</span>').join('')}
 const opt=(a,v)=>a.map(([k,l])=>'<option value="'+k+'"'+(String(k)===String(v)?' selected':'')+'>'+l+'</option>').join('');
-function rp(){rp0();rollSec();xyzSec()}
+function rp(){rp0();rollSec();xyzSec();requestAnimationFrame(rotThumbs)}
+/* 90° 돌리기 미리보기: 고른 부품 모양 그대로(밸브는 밸브, 베셀은 베셀) 각 버튼을 눌렀을 때 모습을 작은 그림으로 — 지금 보는 방향 기준 */
+let RTR=null,RTS=null,RTC=null,TK='',TU={};
+function rotPrev(l,ax,sg){const c=JSON.parse(JSON.stringify(l));const b=[[1e9,1e9,1e9],[-1e9,-1e9,-1e9]];c.forEach(o=>ports(o).concat([{p:o.pos}]).forEach(q=>[0,1,2].forEach(i=>{b[0][i]=Math.min(b[0][i],q.p[i]);b[1][i]=Math.max(b[1][i],q.p[i])})));
+ const pv=[0,1,2].map(i=>Math.round((b[0][i]+b[1][i])/2/10)*10);let M=RAX[ax];if(sg<0)M=M[0].map((_,i)=>M.map(r=>r[i]));const sk=ax?rotObjs(c,M,pv,1):0;return{c,sk}}
+function thumb(list){if(!RTR){const k=document.createElement('canvas');RTR=new THREE.WebGLRenderer({canvas:k,antialias:true,alpha:true,preserveDrawingBuffer:true});RTR.setPixelRatio(2);RTR.setSize(64,48);RTS=new THREE.Scene();RTS.add(new THREE.HemisphereLight(0xffffff,0x94a3b8,1.1));const d=new THREE.DirectionalLight(0xffffff,1.2);d.position.set(3,5,4);RTS.add(d);RTC=new THREE.OrthographicCamera(-1,1,1,-1,.001,1000)}
+ const gs=list.map(o=>{const g=build(o);RTS.add(g);return g}),bx=new THREE.Box3();gs.forEach(g=>bx.expandByObject(g));const sp=bx.getBoundingSphere(new THREE.Sphere()),r=Math.max(sp.radius,1e-4)*1.08,dir=new THREE.Vector3();cam.getWorldDirection(dir);
+ RTC.left=-r*4/3;RTC.right=r*4/3;RTC.top=r;RTC.bottom=-r;RTC.near=r*.01;RTC.far=r*20;RTC.up.copy(cam.up);RTC.position.copy(sp.center).addScaledVector(dir,-r*6);RTC.lookAt(sp.center);RTC.updateProjectionMatrix();RTR.render(RTS,RTC);
+ const u=RTR.domElement.toDataURL();gs.forEach(g=>{RTS.remove(g);g.traverse(c=>{if(c.geometry)c.geometry.dispose()})});return u}
+function rotThumbs(){const bs=[...document.querySelectorAll('#props [data-rot]')];if(!bs.length)return;const l=selIds().map(get).filter(Boolean);if(!l.length||l.length>80)return;
+ const q=cam.quaternion,key=JSON.stringify(l)+[q.x,q.y,q.z,q.w].map(v=>v.toFixed(2)).join();
+ if(key!==TK){TK=key;TU={};try{TU.now=thumb(l);bs.forEach(b=>{const v=b.dataset.rot,r=rotPrev(l,v[0],+v.slice(1));TU[v]={u:thumb(r.c),sk:r.sk===l.length}})}catch(e){TK='';return}}
+ const row=bs[0].parentElement;if(!row.querySelector('.rnow')){const n=document.createElement('span');n.className='rnow';n.title='지금 모습';n.innerHTML=`<img src='${TU.now}' alt=''><small>지금</small>`;bs[0].before(n)}
+ bs.forEach(b=>{const t=TU[b.dataset.rot];if(!t||b.querySelector('img'))return;const lb=b.textContent;b.classList.add('rotb');b.innerHTML=`<img src='${t.u}' alt=''><small>${lb}</small>`;if(t.sk){b.disabled=true;b.title='장치는 수평 회전만 됩니다'}})}
 /* 🔄 롤링: 엘보(또는 티 가지)를 들어오는 배관 축으로 원하는 각도만큼 돌림 — 뒤에 이어진 배관도 함께 */
 let rollCarry=true,rollStep=15;
 function rotM(a,th){const c=Math.cos(th),s2=Math.sin(th),t=1-c,x=a.x,y=a.y,z=a.z;return[[t*x*x+c,t*x*y-s2*z,t*x*z+s2*y],[t*x*y+s2*z,t*y*y+c,t*y*z-s2*x],[t*x*z-s2*y,t*y*z+s2*x,t*z*z+c]]}
@@ -1277,7 +1348,7 @@ function rp0(){const o=get(sid),el=$('props');if(!jm&&!bx){const ht=$('hint');if
   h+='<div class="f"><label>'+LB[k]+'</label>'+c+'</div>'}
  h+='<div class="f"><label>X · 높이 · Z (mm)</label><div class="xyz">'+[0,1,2].map(i=>'<input type="number" data-k="p'+'xyz'[i]+'" value="'+o.pos[i]+'" step="100" title="'+['X','높이(Y)','Z'][i]+'">').join('')+'</div></div>';
  h+='<div class="f"><label>시공 상태</label><select data-k="status">'+opt(Object.keys(ST).map(s=>[s,s]),o.status)+'</select></div>';
- h+='<div class="f"><label>메모</label><textarea data-k="note" rows="2">'+o.note.replace(/</g,'&lt;')+'</textarea></div><div class="row"><span class="mut">높이</span><button data-dy="-500">−500</button><button data-dy="-100">−100</button><button data-dy="-10">−10</button><button data-dy="10">+10</button><button data-dy="100">+100</button><button data-dy="500">+500</button></div><div class="row"><span class="mut">다른 부품에 맞춤</span><button data-al="1">높이</button><button data-al="0">X</button><button data-al="2">Z</button></div><div class="row acts"><button id="bsnap">근처에 연결</button>'+(o.type==='pipe'?'<button id="bfill" title="배관 끝에서 같은 축 앞의 부품까지 빈 틈을 채움 (배관 끝 더블클릭과 같음)">빈 틈 채우기</button>':'')+'<button id="bdup">복제</button>'+(o.type==='pipe'?'<button id="bins" title="배관을 자르지 않고 사이에 플랜지·밸브를 끼워 넣음 (배관 길이 자동 조정)">끼워넣기</button>':'')+(LIN.includes(o.type)?'<button id="bpar" title="이 라인과 나란한 배관을 정한 간격만큼 떨어뜨려 새로 만듦">평행 배관</button><button id="bgap" title="이 라인을 옆 배관과 정한 간격(중심-중심)이 되게 옮김">간격 맞추기</button>':'')+'<button id="bdel">삭제</button></div><div class="row"><button id="blink" class="pri">연결된 것 모두 선택 (A)</button><button id="mjoin">끝을 다른 부품에 붙이기</button></div><div class="row"><span class="mut">90° 돌리기</span><button data-rot="y-1" title="수평 90° (R)">⟲</button><button data-rot="y1" title="수평 90° 반대 (Shift+R)">⟳</button><button data-rot="x1">X축</button><button data-rot="z1">Z축</button></div><div class="mut">'+connInfo(o)+'</div><div class="row"><button id="biso">이 라인 ISO 도면</button></div>'+ojh(o)+cph(o)+sph(o)+szh(o)+phh(o)+nzh(o)+rjInfo(o)+((o.cls==2500&&o.nps>12)?'<div class="mut">Class 2500은 NPS 12까지의 규격입니다. 이 사이즈는 Class 1500 치수로 표시합니다.</div>':'');
+ h+='<div class="f"><label>메모</label><textarea data-k="note" rows="2">'+o.note.replace(/</g,'&lt;')+'</textarea></div><div class="row"><span class="mut">높이</span><button data-dy="-500">−500</button><button data-dy="-100">−100</button><button data-dy="-10">−10</button><button data-dy="10">+10</button><button data-dy="100">+100</button><button data-dy="500">+500</button></div><div class="row"><span class="mut">다른 부품에 맞춤</span><button data-al="1">높이</button><button data-al="0">X</button><button data-al="2">Z</button></div><div class="row acts"><button id="bsnap">근처에 연결</button>'+(o.type==='pipe'?'<button id="bfill" title="배관 끝에서 같은 축 앞의 부품까지 빈 틈을 채움 (배관 끝 더블클릭과 같음)">빈 틈 채우기</button>':'')+'<button id="bdup">복제</button>'+(LIN.includes(o.type)?'<button id="bpar" title="이 라인과 나란한 배관을 정한 간격만큼 떨어뜨려 새로 만듦">평행 배관</button><button id="bgap" title="이 라인을 옆 배관과 정한 간격(중심-중심)이 되게 옮김">간격 맞추기</button>':'')+'<button id="bdel">삭제</button></div><div class="row"><button id="blink" class="pri">연결된 것 모두 선택 (A)</button><button id="mjoin">끝을 다른 부품에 붙이기</button></div><div class="row"><span class="mut">90° 돌리기</span><button data-rot="y-1" title="수평 90° (R)">⟲</button><button data-rot="y1" title="수평 90° 반대 (Shift+R)">⟳</button><button data-rot="x1">X축</button><button data-rot="z1">Z축</button></div><div class="mut">'+connInfo(o)+'</div><div class="row"><button id="biso">이 라인 ISO 도면</button></div>'+ojh(o)+sph(o)+szh(o)+phh(o)+nzh(o)+rjInfo(o)+((o.cls==2500&&o.nps>12)?'<div class="mut">Class 2500은 NPS 12까지의 규격입니다. 이 사이즈는 Class 1500 치수로 표시합니다.</div>':'');
  el.innerHTML=h}
 $('props').addEventListener('change',e=>{if(e.target.id==='phin'&&e.target.files.length){phAdd([...e.target.files]);e.stopImmediatePropagation()}},true);$('props').addEventListener('change',e=>{if(e.target.dataset.nz!==undefined){nzset(+e.target.dataset.nz,e.target.dataset.nk,e.target.value);return}if(e.target.dataset.m){mset(e.target.dataset.m,e.target.value);return}if(e.target.dataset.j){jset(e.target.dataset.j,e.target.dataset.jk,e.target.value);rp();return}const k=e.target.dataset.k;if(!k)return;const t=e.target;let v=t.type==='checkbox'?t.checked:t.type==='number'?+t.value:(['nps','nps2','cls'].includes(k)?+t.value:t.value);ed(k,v)});
 $('props').addEventListener('click',e=>{if(e.target.dataset.lnfk){const o=get(sid);if(o&&o.type==='flange'){const v=o.kind||'wn',S=new Set(line(o));if(o.ln)objs.forEach(x=>{if(x.ln===o.ln&&!!x.ex===!!o.ex)S.add(x)});const L=[...S].filter(x=>x.type==='flange'&&x.kind!=='bl'&&x!==o&&(x.kind||'wn')!==v);let nn=0,ww=0;L.forEach(x=>{const m=flKind(x,v);if(/니플/.test(m))nn++;if(/⚠/.test(m))ww++});rp();lg((o.ln||'라인')+' 플랜지 '+L.length+'개 → '+FK[v]+(nn?' · 니플 '+nn+'개 추가':'')+(ww?' · ⚠ 겹침 '+ww+'곳':''))}return}if(e.target.id==='nzadd')nzadd();if(e.target.dataset.nzd!==undefined)nzdel(+e.target.dataset.nzd);if(e.target.dataset.nzf!==undefined)nzf(+e.target.dataset.nzf);if(e.target.dataset.al){al=+e.target.dataset.al;cv.style.cursor='crosshair';$('hint').textContent='기준이 될 부품을 클릭하세요 ('+['X','높이','Z'][al]+' 맞춤) · Esc로 취소'}if(e.target.dataset.dy)mvSel(0,+e.target.dataset.dy,0);if(e.target.id==='bdel')del();if(e.target.id==='bdup')dup();if(e.target.id==='bpar')parUI();if(e.target.id==='bins')insUI();if(e.target.id==='bgap')gapUI();if(e.target.id==='mdel')mdel();if(e.target.id==='mlink'||e.target.id==='blink')selLinked();if(e.target.id==='mjoin')joinStart();if(e.target.dataset.sz)eqScale(+e.target.dataset.sz);if(e.target.dataset.spm)spMove(+e.target.dataset.spm);if(e.target.dataset.spgo)spGo();if(e.target.dataset.spside){const o=get(sid);if(o&&o.type==='support'){o.side=e.target.dataset.spside;rb(o);rp();lg(o.tag+' 받치는 쪽: '+SDN[o.side])}}if(e.target.dataset.cpl)cplSplit();if(e.target.dataset.phv)phView(e.target.dataset.phv);if(e.target.dataset.phd&&confirm('이 사진을 지울까요?')){fDel(e.target.dataset.phd).then(phLoad).then(rp)}if(e.target.dataset.rot){const v=e.target.dataset.rot;rotSel(v[0],+v.slice(1))}if(e.target.id==='misos')iso('sel');if(e.target.id==='miso')iso();if(e.target.id==='mdup')mdup();if(e.target.id==='biso')iso();if(e.target.id==='bfill'){const o=get(sid),n=pfill(o);if(n){rb(o);rp();lg(o.tag+' 빈 틈 '+n+'mm 채움')}else lg('채울 빈 틈이 없습니다 (끝 앞 3 m 안에 같은 축으로 마주 보는 부품 없음)')}if(e.target.id==='bsnap'){const o=get(sid),b=o&&snapObj(o,3000);if(b){rb(o);rp();lg(o.tag+' 연결: '+b.m.n+' ↔ '+b.q.n)}}});
