@@ -24,5 +24,8 @@
     });
     // 앱을 켜둔 동안 1시간마다 새 버전 확인
     setInterval(() => reg.update().catch(() => {}), 3600 * 1000);
+    // 다시 화면에 돌아올 때(휴대폰에서 앱 다시 열기·다른 탭에서 돌아오기)도 바로 확인
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    window.addEventListener('focus', () => reg.update().catch(() => {}));
   }).catch(() => {});
 })();
