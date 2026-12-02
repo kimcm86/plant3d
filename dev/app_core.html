@@ -942,7 +942,8 @@ if(LIN.includes(o.type)||o.type==='support'){
   }else if(o.type==='trap'){q.add(cx(R*1.3,t,L-t),at(cyl(Math.max(R*1.4,60),Math.max(R*2.4,150)),L/2,R+Math.max(R*1.2,75),0))}
   else{
    const vt=o.vt,bt=R*.9+70;let top=R*1.25;
-   if(vt==='globe'){q.add(at(new THREE.Mesh(new THREE.SphereGeometry(R*1.5,24,16),m),L/2,0,0),cx(R,t,L-t));top=R*1.5}else q.add(cx(R*1.25,t,L-t));
+   const bwE=o.conn==='bw'&&!vSB(o),cn=(ra,rb,a0,b0)=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(ra,rb,b0-a0,28),m);c.rotation.z=M;c.position.x=(a0+b0)/2;return c},e=Math.min(L*.22,R*1.1+12); /* BW 밸브: 끝은 배관 외경 그대로(용접 베벨) → 몸통까지 완만히 굵어짐 (단차 없이) */
+   if(vt==='globe'){q.add(at(new THREE.Mesh(new THREE.SphereGeometry(R*1.5,24,16),m),L/2,0,0),cx(R,t,L-t));top=R*1.5}else if(bwE)q.add(cn(R,R*1.25,0,e),cx(R*1.25,e,L-e),cn(R*1.25,R,L-e,L));else q.add(cx(R*1.25,t,L-t));
    if(vt==='check')q.add(at(cyl(R*.6,R*.9),L/2,top+R*.35,0));
    else{
     q.add(at(cyl(R*.45,bt),L/2,top+bt/2,0));const y=top+bt;
