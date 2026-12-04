@@ -322,7 +322,7 @@ RULES
               if (en === 'blind') { const b = mk('flange', Object.assign({ pos: R1(add3(C, d, h)), axis: d }, pr, { kind: 'bl' })); b.len = P.dflen(b); }
             } else {
               pipeTo(C, si);
-              if (en === 'cap') mk('cap', { pos: C, axis: d, nps: st.nps });
+              if (en === 'cap') mk('cap', Object.assign({ pos: C, axis: d, nps: st.nps }, [.5, .75, 1, 1.5, 2].includes(+st.nps) ? { ce: 'thd' } : {})) /* 소구경 캡 마감 = 나사 캡(벤트·드레인), 앞 니플은 POE */;
             }
             st.cur = C; st.cen = C; ended = true; break;
           }
