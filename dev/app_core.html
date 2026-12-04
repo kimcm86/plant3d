@@ -827,7 +827,7 @@ const endOf=o=>{if(o.type==='elbow'){const e=eg(o).end;return[e.x,e.y,e.z].map(v
 const sc=new THREE.Scene(),camP=new THREE.PerspectiveCamera(45,1,.1,800),camO=new THREE.OrthographicCamera(-1,1,1,-1,-500,1500),cv=$('cv'),vp=$('vp');let cam=camP;
 const rd=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});rd.setPixelRatio(Math.min(devicePixelRatio,2));rd.shadowMap.enabled=true;rd.shadowMap.type=THREE.PCFSoftShadowMap;
 sc.add(new THREE.HemisphereLight(0xffffff,0x5b6878,1.05));
-const dl=new THREE.DirectionalLight(0xffffff,1.0);dl.position.set(8,14,6);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);dl.shadow.bias=-.0004;dl.shadow.normalBias=.02;sc.add(dl,dl.target);const dl2=new THREE.DirectionalLight(0xdbe7ff,.35);dl2.position.set(-6,5,-8);sc.add(dl2);
+const dl=new THREE.DirectionalLight(0xffffff,1.0);dl.position.set(8,14,6);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);dl.shadow.bias=-.0004;dl.shadow.normalBias=.02;sc.add(dl,dl.target);const dl2=new THREE.DirectionalLight(0xdbe7ff,.35);dl2.position.set(-6,5,-8);sc.add(dl2);const dl3=new THREE.DirectionalLight(0xe2e8f0,.55);dl3.position.set(3,-10,4);sc.add(dl3); /* 아래에서 올려다볼 때 밑면이 검게 보이지 않게 */
 const shp=new THREE.Mesh(new THREE.PlaneGeometry(400,400),new THREE.ShadowMaterial({opacity:.16}));shp.rotation.x=-Math.PI/2;shp.position.y=.001;shp.receiveShadow=true;sc.add(shp);
 const pm=new THREE.Group(),gk=new THREE.Group();sc.add(pm,gk);const gr=new THREE.GridHelper(60,60,0x888888,0xaaaaaa);gr.material.transparent=true;gr.material.opacity=.35;sc.add(gr);
 let yaw=.8,pit=.5,dist=14,tg=V(0,1,0);
@@ -841,7 +841,7 @@ function cpU(){const sp=Math.sin(pit),cy=Math.cos(yaw),sy=Math.sin(yaw),D={N:[sy
  cpH.querySelector('#cpA').setAttribute('transform','rotate('+(ag(D.N)*180/Math.PI).toFixed(1)+')');
  Object.keys(D).forEach(k=>{const a=ag(D[k]),t=cpH.querySelector('#cp'+k);t.setAttribute('x',(Math.sin(a)*34).toFixed(1));t.setAttribute('y',(-Math.cos(a)*34).toFixed(1))});
 }
-function cm(){camAnim();cpU();cam.position.set(tg.x+dist*Math.cos(pit)*Math.sin(yaw),tg.y+dist*Math.sin(pit),tg.z+dist*Math.cos(pit)*Math.cos(yaw));cam.lookAt(tg);
+function cm(){camAnim();cpU();shp.visible=pit>0; /* 바닥 아래에서 볼 때는 바닥 그림자 숨김 */cam.position.set(tg.x+dist*Math.cos(pit)*Math.sin(yaw),tg.y+dist*Math.sin(pit),tg.z+dist*Math.cos(pit)*Math.cos(yaw));cam.lookAt(tg);
  if(cam===camP){const nn=Math.max(.002,dist*.004);if(Math.abs(camP.near-nn)>nn*.25){camP.near=nn;camP.far=Math.max(800,dist*80);camP.updateProjectionMatrix()}}
  if(cam===camO){const h=dist*Math.tan(22.5*Math.PI/180),a=camP.aspect||1;camO.left=-h*a;camO.right=h*a;camO.top=h;camO.bottom=-h;camO.updateProjectionMatrix()}
  const sd=Math.max(6,dist*1.1);dl.position.set(tg.x+sd*.6,tg.y+sd*1.2,tg.z+sd*.45);dl.target.position.copy(tg);const scm=dl.shadow.camera;if(Math.abs(scm.right-sd)>.01){scm.left=-sd;scm.right=sd;scm.top=sd;scm.bottom=-sd;scm.near=.1;scm.far=sd*4;scm.updateProjectionMatrix()}}
@@ -1501,7 +1501,7 @@ cv.addEventListener('pointermove',e=>{if(!dn)return;if(bx){const b=cv.getBoundin
  if(dobj&&dobj.type==='support'){spDrag(e,dobj)}
  else if(dobj){if(e.altKey||zk){if(ya==null)ya=dobj.pos[1];ya-=dy*dist*1.5;dobj.pos[1]=Math.round(ya/50)*50;snapObj(dobj,250);gprop();rb(dobj)}else{ya=null;const p=gp(e,dobj.pos[1]*S);if(p){dobj.pos[0]=Math.round((p.x/S+off[0])/50)*50;dobj.pos[2]=Math.round((p.z/S+off[1])/50)*50;snapObj(dobj,250);gprop();rb(dobj)}}}
  else if(dn.btn===2||e.shiftKey){cam.updateMatrix();if(dn.pd==null)dn.pd=panDepth(lx,ly);const h=cv.clientHeight||1,wpp=cam===camO?(camO.top-camO.bottom)/(camO.zoom||1)/h:2*dn.pd*Math.tan(camP.fov*Math.PI/360)/h;const r=V(0,0,0).setFromMatrixColumn(cam.matrix,0),u=V(0,0,0).setFromMatrixColumn(cam.matrix,1);tg.addScaledVector(r,-dx*wpp).addScaledVector(u,dy*wpp)}
- else{yaw-=dx*.006;pit=Math.max(.05,Math.min(1.5,pit+dy*.006))}
+ else{yaw-=dx*.006;pit=Math.max(-1.5,Math.min(1.5,pit+dy*.006)) /* 위·아래 모두 돌려 보기 (바닥 아래에서 올려다보기 포함) */}
  lx=e.clientX;ly=e.clientY});
 cv.addEventListener('pointerup',()=>{if(bx){boxSel();dn=null;return}if(dn&&dobj&&dn.moved&&dobj.type==='support'){spDragEnd(dobj)}else if(dn&&dobj&&dn.moved){rp();lg(dobj.tag+' 위치 이동 → ('+dobj.pos.join(', ')+')')}else if(dn&&!dn.moved&&!dobj)sel(null);dn=null;dobj=null;gs=null;ya=null});
 cv.addEventListener('dblclick',e=>{const id=pick(e);if(typeof id==='number'){const o=get(id);if(o&&o.type==='pipe'){const h=hitAt(e),n=pfill(o,h&&h.p);if(n){rb(o);sel(id);rp();lg(o.tag+' 끝 빈 틈 '+n+'mm 채움');return}}sel(id);iso()}}); /* 배관 더블클릭: 끝에 빈 틈이 있으면 채움, 없으면 ISO */
