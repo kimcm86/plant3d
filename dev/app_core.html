@@ -1055,12 +1055,17 @@ function add(type,how){
  const o=Object.assign({id:nid++,type,pos:[Math.round(tg.x*10)*100,0,Math.round(tg.z*10)*100],status:'미착수',note:''},JSON.parse(JSON.stringify(DEF[type])));
  cnt[type]=(cnt[type]||0)+1;o.tag=T[type].p+'-'+String(cnt[type]).padStart(3,'0');
  const p=get(sid);
- if(LIN.includes(type)){o.pos[1]=1000;const pl=p&&(LIN.includes(p.type)||EQ.includes(p.type)),cn=pl?conns(p):[],pt=fpt||(pl?ports(p).find((x,i)=>!cn[i]):null);
+ let pt0=null;if(LIN.includes(type)){o.pos[1]=1000;const pl=p&&(LIN.includes(p.type)||EQ.includes(p.type)),cn=pl?conns(p):[],pt=fpt||(pl?ports(p).find((x,i)=>!cn[i]):null);pt0=pt;
   if(pt){o.nps=pt.nps;if(pt.cls||p.cls)o.cls=pt.cls||p.cls;if(pt.face&&['flange','valve','trap','strainer'].includes(type))o.face=pt.face;if(p.ln)o.ln=p.ln;if(p.spec&&p.type===type)o.spec=p.spec;const si=SZ.findIndex(s=>s[0]==o.nps);o.nps2=type==='reducer'?SZ[Math.max(0,si-1)][0]:type==='psv'?SZ[Math.min(SZ.length-1,si+1)][0]:o.nps}
   if(['elbow','tee','cap','coupling'].includes(type))o.ce=sbi(o.nps)>=0?(type==='cap'?'thd':(p&&p.ce)||'sw'):'bw'; /* 소구경 캡 = 나사 캡(안쪽 암나사) — 벤트·드레인 니플 마감 */ // 2" 이하는 소켓 용접(SW)이 기본
   if(['valve','trap','strainer','flange','tee','reducer','cap','coupling'].includes(type))o.len=dflen(o);
   if(pt){const d=pt.d;o.pos=pt.p.slice();o.axis=keyOf(d);if(type==='flange'&&!pt.fl){o.pos=pt.p.map((v,i)=>Math.round((v+d.getComponent(i)*o.len)*10)/10);o.axis=keyOf(d.clone().negate())}else if(type==='flange'||(['valve','trap'].includes(type)&&pt.fl))o.pos=pt.p.map((v,i)=>Math.round((v+d.getComponent(i)*HGx(o.cls||150,o.face,o.nps))*10)/10)}}
- objs.push(o);rb(o);sel(o.id);lg(o.tag+' 추가 ('+T[type].n+')');hint()}
+ /* 새 배관을 이음점에 붙일 때: 그 방향 앞에 마주 보는 빈 이음점(플랜지·피팅·장치 노즐)이 있으면 그 사이 길이로 (기본 3000 대신) */
+ let fitMsg='';const pt=pt0;if(type==='pipe'&&pt){const d=pt.d;let best=null;
+  objs.forEach(x=>{if(x===p)return;ports(x).forEach(q=>{const v=[q.p[0]-pt.p[0],q.p[1]-pt.p[1],q.p[2]-pt.p[2]],al=v[0]*d.x+v[1]*d.y+v[2]*d.z,pr=Math.hypot(v[0]-d.x*al,v[1]-d.y*al,v[2]-d.z*al);
+   if(al>.5&&al<30000&&pr<3&&q.d.dot(d)<-.9&&(!best||al<best.al)&&!objs.some(y=>y!==x&&ports(y).some(r=>dd3(r.p,q.p)<1)))best={al,q,x}})});
+  if(best){o.len=Math.round(best.al*10)/10;fitMsg=' — 맞은편 '+best.x.tag+'까지 '+o.len+' mm로 맞춤'}}
+ objs.push(o);rb(o);sel(o.id);lg(o.tag+' 추가 ('+T[type].n+')'+fitMsg);hint();if(fitMsg)$('hint').textContent=o.tag+' 추가'+fitMsg}
 function sel(id){sid=id;sj=null;ml=[];hl();rp()}function selj(id){sid=null;sj=id;ml=[];hl();rp()}
 /* 플랜지 종류(=길이) 바꾸기: 면은 그대로, 배관 쪽 끝(허브·소켓 끝)이 움직임 → 거기 붙은 배관 길이를 맞추고, 엘보·티에 바로 붙어 있었으면 그 사이에 니플(배관)을 넣음 */
 const dd3=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
