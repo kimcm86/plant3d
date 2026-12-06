@@ -48,6 +48,9 @@ python3 dev/build.py /mnt/user-data/outputs/plant3d.html    # 미리보기 경�
 #    → 해당 기능 시험 + 실제 도면 회귀(5장 이내)
 # 4) version.js 올리고 CHANGELOG.md 맨 위에 한국어로 기록 → 다시 빌드 → commit/push
 # 5) 배포 확인: gh api repos/kimcm86/plant3d/contents/version.js -q .content | base64 -d
+#    + 실제 Pages 배포 성공 확인(저장소에 올라가도 배포가 실패할 수 있음 — 2026-12-07 실제로 있었음):
+#    gh api 'repos/kimcm86/plant3d/actions/runs?per_page=1' -q '.workflow_runs[0]|.status+" "+.conclusion+" "+.head_sha[0:7]'
+#    failure면: gh api -X POST repos/kimcm86/plant3d/actions/runs/<id>/rerun  (deploy-pages 일시 오류는 다시 돌리면 대개 됨)
 # 6) 미리보기 앱(claude.ai 아티팩트 SiaZp7WTVdrwUVr2tCUNdc) 다시 올리기
 ```
 
