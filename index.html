@@ -312,16 +312,16 @@ function iso(mode){lastIso=mode;
  const wAxis=v=>{const ax=Math.abs(v.x),ay=Math.abs(v.y),az=Math.abs(v.z);return(ay>=ax&&ay>=az)?scr(V(1,0,0)):(ax>=az?scr(V(0,0,1)):scr(V(1,0,0)))};
  const lk=(p,q,w)=>ln2(p,q,w||1);
  const dot=(c,r,f)=>`<circle cx='${f1(c[0])}' cy='${f1(c[1])}' r='${r}' fill='${f||'#fff'}' stroke='#111' stroke-width='1'/>`;
- const vsym=(vt,c,u,p,w,k0,ah)=>{k0=k0||1;const a=ah||8*k0,hh=ah?Math.max(3.5,Math.min(ah*.69,8.5)):5.5*k0,st=hh+12*k0,LT=P2(c,u,p,-a,hh),LB=P2(c,u,p,-a,-hh),RT=P2(c,u,p,a,hh),RB=P2(c,u,p,a,-hh),top=P2(c,u,p,0,st),hw=lk(P2(top,w,p,-7*k0,0),P2(top,w,p,7*k0,0));
+ const vsym=(vt,c,u,p,w,k0,ah)=>{k0=k0||1;const a=ah||8*k0,hh=ah?Math.max(3.5,Math.min(ah*.69,8.5)):5.5*k0,st=hh+12*k0,LT=P2(c,u,p,-a,hh),LB=P2(c,u,p,-a,-hh),RT=P2(c,u,p,a,hh),RB=P2(c,u,p,a,-hh),top=P2(c,u,p,0,st),q=[-p[1],p[0]],hw=lk(P2(top,q,p,-7*k0,0),P2(top,q,p,7*k0,0)); /* 핸들: 스템 위 가로 막대(T자) 하나만 */
   const bt=pg(LT,LB,RT,RB);
   if(vt==='check')return pg(LT,LB,P2(c,u,p,a,0))+lk(RT,RB,1.8);
   if(vt==='wcheck')return pg(P2(c,u,p,-a*.6,hh),P2(c,u,p,-a*.6,-hh),P2(c,u,p,a*.6,0))+lk(P2(c,u,p,a*.6,hh),P2(c,u,p,a*.6,-hh),1.8);
-  if(vt==='butterfly'){const t2=P2(c,u,p,0,hh+9);return dot(c,4.5)+lk(P2(c,u,p,0,hh+1),P2(c,u,p,0,-hh-1),1.4)+lk(c,t2)+lk(P2(t2,w,p,-6,0),P2(t2,w,p,6,0))}
-  if(vt==='ball')return bt+dot(c,3)+lk(c,top)+lk(top,P2(top,w,p,11,0));
-  if(vt==='globe')return bt+dot(c,2.6,'#111')+lk(c,top)+lk(top,LT)+lk(top,RT)+hw;
+  if(vt==='butterfly'){const t2=P2(c,u,p,0,hh+9);return dot(c,4.5)+lk(P2(c,u,p,0,hh+1),P2(c,u,p,0,-hh-1),1.4)+lk(c,t2)+lk(P2(t2,q,p,-6,0),P2(t2,q,p,6,0))}
+  if(vt==='ball')return bt+dot(c,3)+lk(c,top)+lk(top,P2(top,q,p,11,0));
+  if(vt==='globe')return bt+dot(c,2.6,'#111')+lk(c,top)+hw;
   if(vt==='plug')return bt+`<rect x='${f1(c[0]-2.4)}' y='${f1(c[1]-2.4)}' width='4.8' height='4.8' fill='#111'/>`+lk(c,top)+hw;
   if(vt==='ctrl')return bt+lk(c,P2(c,u,p,0,st))+dot(P2(c,u,p,0,st+5),5);
-  return bt+lk(c,top)+lk(top,LT)+lk(top,RT)+hw};
+  return bt+lk(c,top)+hw};
  const bub=(c,tag,dash)=>{const m0=String(tag||'').match(/^([A-Z]{1,4})-?(.*)$/)||['',tag,''];return`<g${dash?" stroke-dasharray='3,2'":''}><circle cx='${f1(c[0])}' cy='${f1(c[1])}' r='14' fill='#fff' stroke='#111' stroke-width='.9'/>${ln2([c[0]-14,c[1]],[c[0]+14,c[1]],.7)}</g><text x='${f1(c[0])}' y='${f1(c[1]-3.5)}' font-size='8.5' text-anchor='middle' fill='#111'>${E(m0[1])}</text><text x='${f1(c[0])}' y='${f1(c[1]+9.5)}' font-size='8' text-anchor='middle' fill='#111'>${E(m0[2])}</text>`};
  const LBL=[],BX=[],PS0=[];cp.concat(ecp).forEach(({pts,ex})=>{for(let i=0;i<pts.length-1;i++)PS0.push([tf(pts[i]),tf(pts[i+1])]);ex.forEach(l=>PS0.push([tf(l[0]),tf(l[1])]))});
  /* 글자 자리 고르기: 배관·다른 글자와 겹치지 않는 쪽으로 */
