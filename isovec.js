@@ -257,7 +257,7 @@
 
     // 아이소 밸브(나비꼴 ⋈): 아이소 축(30/90/150°)이 아닌 빗선 2개 이상이 배관 축을 가로지르는 곳
     const isoAng = a => [30, 90, 150].some(t => angDiff(a, t) < 4);
-    const slant = segs.filter(q => !q.isFill).map(([a, b]) => ({ a, b, len: dist(a, b), ang: deg(b[0] - a[0], b[1] - a[1]) })).filter(q => q.len >= 7 && q.len < 34 && !isoAng(q.ang)); // 용접 끝 작은 삼각형(7pt 미만)은 제외
+    const slant = segs.filter(q => !q.isFill).map(([a, b]) => ({ a, b, len: dist(a, b), ang: deg(b[0] - a[0], b[1] - a[1]) })).filter(q => q.len >= 7 && q.len < 110 && !isoAng(q.ang)); /* 밸브 기호가 플랜지 면까지 길게 그려지는 경우(1.36.1~)도 */ // 용접 끝 작은 삼각형(7pt 미만)은 제외
     const valves = [], vc = [];
     pipes.forEach(l => {
       const xs = [];
@@ -278,8 +278,9 @@
     valves.forEach(p => {
       const own = pipes.filter(m => onPipe(m, p) != null).sort((x, y) => y.len - x.len);
       if (!own.length) return; const l = own[0], sv = Math.min(l.s1 - 0.6, Math.max(l.s0 + 0.6, onPipe(l, p)));
+      const nf = (l.feats || []).filter(f => f.t === 'flange' && Math.abs(f.s - sv) <= 9).map(f => f.s);
       l.feats = (l.feats || []).filter(f => Math.abs(f.s - sv) > 9); // 밸브 양옆 플랜지 표시는 밸브(플랜지형)에 포함
-      l.feats.push({ t: 'valve', s: sv, vt: 'gate', iso: true }); l.feats.sort((x, y) => x.s - y.s);
+      l.feats.push(Object.assign({ t: 'valve', s: sv, vt: 'gate', iso: true }, nf.length ? { abs: nf, flg: true } : {})); l.feats.sort((x, y) => x.s - y.s);
       const hasDot = m => dots.some(d => onLine(m, d, 1.1) != null && onLine(l, d, 1.5) == null && dist(d, p) > 4); /* 용접점이 올라앉은 선(밸브 배관 위의 점 말고)은 핸들 축이 아니라 배관 */
       own.slice(1).forEach(m => { if (m.len < 30 && m.ax !== l.ax && !hasDot(m)) drop.add(m); });
       pipes.forEach(m => { if (m === l || m.len >= 30 || m.ax === l.ax || hasDot(m)) return; // 밸브 기호 안을 지나는 짧은 선 = 핸들 축
@@ -336,7 +337,7 @@
       if (dots.some(d => { const sp = onLine(l, d, 1.5); return sp != null && sp > lo && sp < hi; })) return;
       c._drop = true; v.flg = true; (v.abs = v.abs || []).push(c.s); }));
       // 양쪽 플랜지 표시가 다 있으면 그 가운데가 밸브 중심 (기호 모양에 따라 잡힌 중심이 몇 pt 어긋날 수 있음)
-      F.filter(f => f.t === 'valve' && (f.abs || []).length === 2 && (f.abs[0] - f.s) * (f.abs[1] - f.s) < 0).forEach(v => { v.s = (v.abs[0] + v.abs[1]) / 2; });
+      F.filter(f => f.t === 'valve' && (f.abs || []).length >= 2).forEach(v => { const lo = Math.min(...v.abs), hi = Math.max(...v.abs); if (hi - lo > 4 && v.s > lo - 3 && v.s < hi + 3) v.s = (lo + hi) / 2; }); /* 체크 밸브처럼 기호 꼭짓점이 한쪽 면에 있어도 두 플랜지 면 가운데가 중심 */
       l.feats = F.filter(f => !f._drop); });
     // 배관 끝 바로 앞의 플랜지 표시(끝까지 짧은 토막 = 블라인드 두께·노즐 면): 이음이 아니라 끝 플랜지
     pipes.forEach(l => { if (!(l.feats || []).length) return;

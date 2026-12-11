@@ -300,10 +300,11 @@ function iso(mode){lastIso=mode;
  let s=`<rect width='1190' height='842' fill='#fff'/>`+R_(20,20,1150,802)+L_(790,20,790,822,1.2)+L_(20,690,790,690,1.2);
  const P2=(c,a,b,k1,k2)=>[c[0]+a[0]*k1+b[0]*k2,c[1]+a[1]*k1+b[1]*k2];
  const scr=v=>{const q=[(v.x-v.z)*.866,-v.y+(v.x+v.z)*.5],l=Math.hypot(q[0],q[1])||1;return[q[0]/l,q[1]/l]};
+ const fAx=v=>Math.abs(v.y)>.9?[.866,-.5]:[0,-1];
  const wAxis=v=>{const ax=Math.abs(v.x),ay=Math.abs(v.y),az=Math.abs(v.z);return(ay>=ax&&ay>=az)?scr(V(1,0,0)):(ax>=az?scr(V(0,0,1)):scr(V(1,0,0)))};
  const lk=(p,q,w)=>ln2(p,q,w||1);
  const dot=(c,r,f)=>`<circle cx='${f1(c[0])}' cy='${f1(c[1])}' r='${r}' fill='${f||'#fff'}' stroke='#111' stroke-width='1'/>`;
- const vsym=(vt,c,u,p,w,k0)=>{k0=k0||1;const a=8*k0,hh=5.5*k0,st=hh+12*k0,LT=P2(c,u,p,-a,hh),LB=P2(c,u,p,-a,-hh),RT=P2(c,u,p,a,hh),RB=P2(c,u,p,a,-hh),top=P2(c,u,p,0,st),hw=lk(P2(top,w,p,-7*k0,0),P2(top,w,p,7*k0,0));
+ const vsym=(vt,c,u,p,w,k0,ah)=>{k0=k0||1;const a=ah||8*k0,hh=ah?Math.max(3.5,Math.min(ah*.69,8.5)):5.5*k0,st=hh+12*k0,LT=P2(c,u,p,-a,hh),LB=P2(c,u,p,-a,-hh),RT=P2(c,u,p,a,hh),RB=P2(c,u,p,a,-hh),top=P2(c,u,p,0,st),hw=lk(P2(top,w,p,-7*k0,0),P2(top,w,p,7*k0,0));
   const bt=pg(LT,LB,RT,RB);
   if(vt==='check')return pg(LT,LB,P2(c,u,p,a,0))+lk(RT,RB,1.8);
   if(vt==='wcheck')return pg(P2(c,u,p,-a*.6,hh),P2(c,u,p,-a*.6,-hh),P2(c,u,p,a*.6,0))+lk(P2(c,u,p,a*.6,hh),P2(c,u,p,a*.6,-hh),1.8);
@@ -327,7 +328,7 @@ function iso(mode){lastIso=mode;
   const a=tf(pts[0]),b=tf(pts[pts.length-1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],d=[b[0]-a[0],b[1]-a[1]],h=Math.hypot(d[0],d[1]),u=h>.5?[d[0]/h,d[1]/h]:[1,0],n=[-u[1],u[0]],t=x.type;
   const d3=DIR[x.axis]||V(1,0,0),us=scr(d3),vert=Math.abs(d3.y)>.9,pu=vert?[.866,-.5]:[0,-1],wv=vert?[-.866,.5]:wAxis(d3);
   let r=Math.atan2(d[1],d[0])*180/Math.PI;if(r>90)r-=180;if(r<-90)r+=180;
-  if(t==='valve')s+=vsym(x.vt||'gate',m,us,pu,wv,Math.max(.55,Math.min(1.1,h/30)))+(x.nps>=2?tx(m[0]-20,m[1]-28,nf(x.nps),9,'#111'):'');
+  if(t==='valve')s+=vsym(x.vt||'gate',m,us,pu,wv,Math.max(.55,Math.min(1.1,h/30)),Math.max(5,h/2-1.4))+(x.nps>=2?tx(m[0]-20,m[1]-28,nf(x.nps),9,'#111'):'');
   else if(t==='inst'){const q=tf(x.pos),d0=scr(DIR[x.axis]||V(0,1,0));let bb=null;[[d0,30],[d0,46],[[-d0[0],-d0[1]],30],[[d0[1],-d0[0]],30],[[-d0[1],d0[0]],30]].forEach(([dv,L],k)=>{const c=[q[0]+dv[0]*L,q[1]+dv[1]*L],b=[c[0]-15,c[1]-22,c[0]+15,c[1]+15],pen=bxPen(b)+k*6;if(!bb||pen<bb.pen)bb={pen,dv,c,b}});const dv=bb.dv,c=bb.c;bxAdd(bb.b);s+=ln2(q,[c[0]-dv[0]*14,c[1]-dv[1]*14],.8)+bub(c,x.tag);if(x.nps)s+=tx(c[0],c[1]-19,nf(x.nps),8.5,'#111')}
   else if(t==='trap'||t==='psv')s+=dot(m,6)+tx(m[0],m[1]-11,t==='trap'?'ST':'PSV',8,'#111');
   else if(t==='strainer'){const k={y:'Y-STR',t:'T-STR',bk:'B-STR',tmp:'TEMP STR'}[x.st||'y'];s+=x.st==='tmp'?ln2([m[0]-4,m[1]-6],[m[0]+4,m[1]+6],2)+tx(m[0],m[1]-11,k,8,'#111'):`<rect x='${f1(m[0]-6)}' y='${f1(m[1]-4)}' width='12' height='8' fill='#fff' stroke='#111'/>`+ln2([m[0],m[1]+4],[m[0]+6,m[1]+11],1.2)+tx(m[0],m[1]-9,k,8,'#111')}
@@ -350,7 +351,7 @@ function iso(mode){lastIso=mode;
   s+=Math.abs(rot)>0.5&&k!=='anchor'?`<g transform='rotate(${rot} ${f1(X)} ${f1(Y)})'>${g}</g>`:g;
   const dl=k==='anchor'?12:up?24:24;s+=tx(X+ux*dl,Y+uy*dl+3,x.tag,7.5,'#111')});
  if(ecp.length){s+=`<g stroke-dasharray='5,3' opacity='.8'>`+ecp.map(({x,pts,ex})=>[pts].concat(ex).map(l=>`<polyline points='${l.map(p=>tf(p).map(f1).join(',')).join(' ')}' fill='none' stroke='#111' stroke-width='.9'/>`).join('')).join('');
-  ecp.forEach(({x,pts})=>{if(x.type!=='valve')return;const a=tf(pts[0]),b=tf(pts[pts.length-1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],d3=DIR[x.axis]||V(1,0,0),vert=Math.abs(d3.y)>.9;s+=vsym(x.vt||'gate',m,scr(d3),vert?[.866,-.5]:[0,-1],vert?[-.866,.5]:wAxis(d3),.75);if(x.vt==='ctrl'&&!/^XV-/.test(x.tag)){let bb=null;[[40,-30],[40,30],[-40,-30],[-40,30],[0,-46],[0,46]].forEach(([ox,oy],k)=>{const c=[m[0]+ox,m[1]+oy],b=[c[0]-15,c[1]-22,c[0]+15,c[1]+15],pen=bxPen(b)+k*5;if(!bb||pen<bb.pen)bb={pen,c,b,ox,oy}});const c=bb.c;bxAdd(bb.b);s+=ln2(m,[c[0]-Math.sign(bb.ox)*10,c[1]-Math.sign(bb.oy)*10],.6)+bub(c,x.tag,1)}});
+  ecp.forEach(({x,pts})=>{if(x.type!=='valve')return;const a=tf(pts[0]),b=tf(pts[pts.length-1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],d3=DIR[x.axis]||V(1,0,0),vert=Math.abs(d3.y)>.9;s+=vsym(x.vt||'gate',m,scr(d3),vert?[.866,-.5]:[0,-1],vert?[-.866,.5]:wAxis(d3),.75,Math.max(4,Math.hypot(b[0]-a[0],b[1]-a[1])/2-1.4));if(x.vt==='ctrl'&&!/^XV-/.test(x.tag)){let bb=null;[[40,-30],[40,30],[-40,-30],[-40,30],[0,-46],[0,46]].forEach(([ox,oy],k)=>{const c=[m[0]+ox,m[1]+oy],b=[c[0]-15,c[1]-22,c[0]+15,c[1]+15],pen=bxPen(b)+k*5;if(!bb||pen<bb.pen)bb={pen,c,b,ox,oy}});const c=bb.c;bxAdd(bb.b);s+=ln2(m,[c[0]-Math.sign(bb.ox)*10,c[1]-Math.sign(bb.oy)*10],.6)+bub(c,x.tag,1)}});
   s+=`</g>`;const lns=[...new Set(EXS.map(x=>x.ln).filter(Boolean))];lns.forEach(l=>{let bp=null,bl=0;ecp.forEach(({x,pts})=>{if(x.ln!==l||x.type!=='pipe')return;const a=tf(pts[0]),b=tf(pts[pts.length-1]),h=Math.hypot(b[0]-a[0],b[1]-a[1]);if(h>bl){bl=h;bp=[a,b]}});if(bp&&bl>25){const[a,b]=bp,u=[(b[0]-a[0])/bl,(b[1]-a[1])/bl],n=[-u[1],u[0]],up=n[1]<0?n:[-n[0],-n[1]];let rr=Math.atan2(u[1],u[0])*180/Math.PI;if(rr>90)rr-=180;if(rr<-90)rr+=180;s+=tx((a[0]+b[0])/2+up[0]*8,(a[1]+b[1])/2+up[1]*8,l,8,'#111',rr)}})}
  /* 플랜지-배관 용접점은 그림에서 플랜지 기호 바로 옆(배관이 플랜지에 처음 닿는 곳): 웰드넥은 허브 끝(면에서 8px), 소켓·슬립온 등은 3px — 그림 확대·압축과 관계없이 */
  const k3=p=>p.map(v=>Math.round(v)).join(','),FWS={};set.forEach(x=>{if(x.type!=='flange'||x.kind==='bl')return;const pp=ports(x);if(pp.length<2)return;const a=tf(pp[0].p),b=tf(pp[1].p),L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(L<.5)return;const wn=(x.kind||'wn')==='wn',r=Math.min(L,wn?8:3);FWS[k3(pp[1].p)]={q:[a[0]+(b[0]-a[0])/L*r,a[1]+(b[1]-a[1])/L*r],a,wn}});
@@ -390,9 +391,9 @@ function iso(mode){lastIso=mode;
   cands.slice(0,6).forEach(({a,b,h},ci)=>{const u=[(b[0]-a[0])/h,(b[1]-a[1])/h],n=[-u[1],u[0]];[n,[-n[0],-n[1]]].forEach((nv,si)=>[9,15].forEach(of=>[.5,.3,.7].forEach(fr=>{if(TW>h*1.15)return;const c=[a[0]+(b[0]-a[0])*fr+nv[0]*of,a[1]+(b[1]-a[1])*fr+nv[1]*of];let pen=ci*4+(nv[1]>0?3:0)+(of-9)*.6+Math.abs(fr-.5)*10;for(let k=-4;k<=4;k++){const q=[c[0]+u[0]*TW/2*k/4,c[1]+u[1]*TW/2*k/4];if(q[0]<26||q[0]>786||q[1]<60||q[1]>620)pen+=60;PS0.forEach(g=>{if(sgD(q,g[0],g[1])<5)pen+=30});USo.forEach(g=>{if(sgD(q,g[0],g[1])<5)pen+=25});if(BX.some(o=>q[0]>o[0]-2&&q[0]<o[2]+2&&q[1]>o[1]-2&&q[1]<o[3]+2))pen+=40;if(TXo.some(l=>Math.hypot(l[0]-q[0],l[1]-q[1])<14))pen+=40}if(!best||pen<best.pen)best={pen,c,u}})))});
   if(best&&ln){let rr=Math.atan2(best.u[1],best.u[0])*180/Math.PI;if(rr>90)rr-=180;if(rr<-90)rr+=180;s+=tx(best.c[0],best.c[1]+3,ln,10,'#111',rr)}}
  const fsym=(c,u,w)=>{const L=7,g=1.3;return lk(P2(c,u,w,-g,-L),P2(c,u,w,-g,L),1.4)+lk(P2(c,u,w,g,-L),P2(c,u,w,g,L),1.4)}; // 플랜지 이음: 배관을 가로지르는 짧은 평행선 두 줄 (Isogen 표기)
- js.forEach(j=>{const q=tf(j.p);s+=fsym(q,scr(j.d),wAxis(j.d))});
+ js.forEach(j=>{const q=tf(j.p);s+=fsym(q,scr(j.d),fAx(j.d))});
  /* 웰드넥 플랜지 허브: 면(‖)에서 배관 용접점까지 검은 삼각형 — 용접점은 허브 끝(배관이 처음 닿는 곳) */
- set.forEach(x=>{if(x.type!=='flange'||(x.kind||'wn')!=='wn'||x.ex)return;const pp=ports(x);if(pp.length<2)return;const fw=FWS[k3(pp[1].p)];if(!fw)return;const a=fw.a,b=fw.q,v=[b[0]-a[0],b[1]-a[1]],L=Math.hypot(...v);if(L<3)return;const dd=DIR[x.axis],uu=scr(dd),ww=wAxis(dd),p1=P2(a,uu,ww,1.4,3.8),p2=P2(a,uu,ww,1.4,-3.8);s+=`<polygon points='${f1(p1[0])},${f1(p1[1])} ${f1(p2[0])},${f1(p2[1])} ${f1(b[0])},${f1(b[1])}' fill='#111'/>`/* 밑변은 ‖와 같은 방향 */});
+ set.forEach(x=>{if(x.type!=='flange'||(x.kind||'wn')!=='wn'||x.ex)return;const pp=ports(x);if(pp.length<2)return;const fw=FWS[k3(pp[1].p)];if(!fw)return;const a=fw.a,b=fw.q,v=[b[0]-a[0],b[1]-a[1]],L=Math.hypot(...v);if(L<3)return;const dd=DIR[x.axis],uu=scr(dd),ww=fAx(dd),p1=P2(a,uu,ww,1.4,3.8),p2=P2(a,uu,ww,1.4,-3.8);s+=`<polygon points='${f1(p1[0])},${f1(p1[1])} ${f1(p2[0])},${f1(p2[1])} ${f1(b[0])},${f1(b[1])}' fill='#111'/>`/* 밑변은 ‖와 같은 방향 */});
  /* 연결된 장치 윤곽 (태그·노즐) */
  {const done={};EQC.forEach(c=>{const o=c.o,q=tf(c.p),os=scr(c.d),th=(o.rot||0)*Math.PI/180,lx=scr(V(Math.cos(th),0,-Math.sin(th))),up=c.d.y>.9,dn=c.d.y<-.9;
   const pgf=(...ps)=>`<polygon points='${ps.map(p=>p.map(f1).join(',')).join(' ')}' fill='#fff' stroke='#111' stroke-width='.9'/>`,TG=(x,y,t)=>`<text x='${f1(x)}' y='${f1(y)}' font-size='9' font-weight='bold' text-anchor='middle' fill='#111'>${E(t)}</text>`;
@@ -405,7 +406,7 @@ function iso(mode){lastIso=mode;
   else if(o.type==='pump'){const suc=c.n==='SUC';const cs=suc?[q[0]-os[0]*20,q[1]-os[1]*20+4]:[q[0]-lx[0]*6,q[1]+20];const mx=[-lx[0],-lx[1]],P_=(a,b)=>[cs[0]+mx[0]*a,cs[1]+mx[1]*a+b];
    g=pgf(P_(14,-9),P_(54,-9),P_(54,9),P_(14,9))+`<circle cx='${f1(cs[0])}' cy='${f1(cs[1])}' r='13' fill='#fff' stroke='#111' stroke-width='.9'/>`+ln2(P_(-16,16),P_(58,16),1.2)+TG(cs[0]+mx[0]*30,cs[1]+mx[1]*30+30,o.tag)}
   s+=g})}
- set.forEach(x=>{if(x.type==='flange'){const cn=conns(x),pp=ports(x);if(!cn[0]){const q=tf(pp[0].p),dd=DIR[x.axis];s+=fsym(q,scr(dd),wAxis(dd))}}});
+ set.forEach(x=>{if(x.type==='flange'){const cn=conns(x),pp=ports(x);if(!cn[0]){const q=tf(pp[0].p),dd=DIR[x.axis];s+=fsym(q,scr(dd),fAx(dd))}}});
  /* 북쪽 표시 (모델 -Z 방향) */
  const nd=[.866,-.5],nc=NC,ntip=[nc[0]+nd[0]*26,nc[1]+nd[1]*26],nn=[-nd[1],nd[0]];
  s+=`<ellipse cx='${nc[0]}' cy='${nc[1]}' rx='38' ry='17' fill='none' stroke='#111' stroke-width='1'/>`+ln2([nc[0]-nd[0]*28,nc[1]-nd[1]*28],ntip,1.2)+pg(ntip,[ntip[0]-nd[0]*9+nn[0]*4,ntip[1]-nd[1]*9+nn[1]*4],[ntip[0]-nd[0]*9-nn[0]*4,ntip[1]-nd[1]*9-nn[1]*4]).replace("fill='#fff'","fill='#111'")+T_(nc[0]+nd[0]*46,nc[1]+nd[1]*46+4,'N',11,'middle',true);
