@@ -373,10 +373,10 @@
   function coordsOf(lines) {
     const out = [];
     lines.forEach(l => { const u = fixTxt(l.t).toUpperCase().replace(/\s+/g, ' ');
-      const g = (re) => { const m = u.match(re); return m ? parseFloat(m[1].replace(/[^0-9.\-+]/g, '')) : null; };
-      const e = g(/\bE\.?\s*[:=]?\s*([+\-]?\d[\d,]*(?:\.\d+)?)/), n = g(/\bN\.?\s*[:=]?\s*([+\-]?\d[\d,]*(?:\.\d+)?)/), el = g(/\b(?:EL|ELEV|TOS|BOP|COP)\.?\s*[:=]?\s*([+\-]?\d[\d,]*(?:\.\d+)?)/);
+      const g = (re) => { const m = u.match(re); if (!m) return null; const raw = m.length > 2 ? (m[1] === '-' ? '-' : '') + m[2] : m[1]; return parseFloat(raw.replace(/[^0-9.\-+]/g, '')); };
+      const e = g(/\bE\.?\s*[:=]?\s*([+\-]?\d[\d,]*(?:\.\d+)?)/), n = g(/\bN\.?\s*[:=]?\s*([+\-]?\d[\d,]*(?:\.\d+)?)/), el = g(/\b(?:EL|ELEV|TOS|BOP|COP)\.?\s*[:=]?\s*(?:\(([+\-])\)\s*)?([+\-]?\d[\d,]*(?:\.\d+)?)/);
       if (e == null && n == null && el == null) return;
-      out.push({ e, n, el, p: l.p, t: l.t, c: l.c }); });
+      out.push({ e, n, el, p: l.p, t: l.t, c: l.c, ref: /\bBOP\b/.test(u) ? 'bop' : /\bTOS\b/.test(u) ? 'tos' : /\bTOP\b/.test(u) ? 'top' : 'cl' }); });
     return out;
   }
 
