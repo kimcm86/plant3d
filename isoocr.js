@@ -44,10 +44,61 @@
   // 한 줄 글자를 단어로 나눠 단어마다 위치 (가로 글자 기준)
   function txtWords(items) { const out = []; items.forEach(it => { const parts = it.t.split(/\s+/), n = it.t.length || 1; let k = 0; parts.forEach(pt => { const i0 = it.t.indexOf(pt, k); k = i0 + pt.length; const a = i0 / n, b = (i0 + pt.length) / n, x0 = it.x + it.u[0] * it.w * a, x1 = it.x + it.u[0] * it.w * b, ybase = it.y + it.u[1] * it.w * (a + b) / 2, y0 = ybase - it.h * .8, y1 = ybase + it.h * .15; out.push({ t: pt, c: 99, x0: Math.min(x0, x1), y0, x1: Math.max(x0, x1), y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 }); }); }); return out; }
   const txtIn = r => TXT.filter(it => it.cx > r[0] && it.cx < r[2] && it.cy > r[1] && it.cy < r[3]).sort((p, q) => Math.abs(p.cy - q.cy) < 2 ? p.cx - q.cx : p.cy - q.cy);
+  /* 글자 방향 찾기: 짧은 획을 글자(이어진 획 묶음)로, 가까운 글자를 낱말로 묶어 낱말의 줄 방향(기준선 각도)과 기울임을 잰다.
+     정해 둔 읽기 방향(등각 ±30°·0°·±90°)에 없는 방향의 낱말이 있으면 그 방향(과 뒤집힌 방향)으로도 읽는다 — 경사 배관·돌려 놓은 도면·거꾸로 쓴 치수 */
+  function wordAngles(T, base) {
+    if (T.length < 4 || T.length > 60000) return [];
+    const n = T.length, par = Array.from({ length: n }, (_, i) => i), f = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+    const G = 0.7, key = p => Math.floor(p[0] / G) + ',' + Math.floor(p[1] / G), H = new Map();
+    T.forEach((q, i) => [q[0], q[1]].forEach(p => { const k = key(p); (H.get(k) || H.set(k, []).get(k)).push(i); }));
+    T.forEach((q, i) => [q[0], q[1]].forEach(p => { const gx = Math.floor(p[0] / G), gy = Math.floor(p[1] / G); for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) (H.get((gx + dx) + ',' + (gy + dy)) || []).forEach(j => { if (j === i) return; const r = T[j]; if ([r[0], r[1]].some(e => Math.hypot(e[0] - p[0], e[1] - p[1]) < G)) { const a = f(i), b = f(j); if (a !== b) par[a] = b; } }); }));
+    const gl = new Map(); T.forEach((q, i) => { const r = f(i); (gl.get(r) || gl.set(r, []).get(r)).push(q); });
+    const glyphs = [...gl.values()].map(qs => { const xs = qs.flatMap(q => [q[0][0], q[1][0]]), ys = qs.flatMap(q => [q[0][1], q[1][1]]); const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys); return { qs, c: [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2], s: Math.max(w, h) }; }).filter(g => g.s > 0.8 && g.s < 14);
+    if (glyphs.length < 2) return [];
+    /* 낱말: 글자 크기의 1.5배 안에 있는 글자끼리 */
+    const m = glyphs.length, p2 = Array.from({ length: m }, (_, i) => i), f2 = i => { while (p2[i] !== i) { p2[i] = p2[p2[i]]; i = p2[i]; } return i; };
+    const sorted = glyphs.map((g, i) => i).sort((a, b) => glyphs[a].c[0] - glyphs[b].c[0]);
+    for (let a = 0; a < m; a++) { const ga = glyphs[sorted[a]]; for (let b = a + 1; b < m; b++) { const gb = glyphs[sorted[b]]; const lim = 1.5 * Math.max(ga.s, gb.s); if (gb.c[0] - ga.c[0] > lim) break; if (Math.hypot(gb.c[0] - ga.c[0], gb.c[1] - ga.c[1]) < lim && Math.max(ga.s, gb.s) < 2.2 * Math.min(ga.s, gb.s)) { const x = f2(sorted[a]), y = f2(sorted[b]); if (x !== y) p2[x] = y; } } }
+    const wd = new Map(); glyphs.forEach((g, i) => { const r = f2(i); (wd.get(r) || wd.set(r, []).get(r)).push(g); });
+    const votes = [];
+    wd.forEach(gs => {
+      if (gs.length < 2 || gs.length > 8) return;
+      const mx = gs.reduce((a, g) => a + g.c[0], 0) / gs.length, my = gs.reduce((a, g) => a + g.c[1], 0) / gs.length; let sxx = 0, syy = 0, sxy = 0;
+      gs.forEach(g => { const dx = g.c[0] - mx, dy = g.c[1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; });
+      const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), lam1 = (sxx + syy) / 2 + Math.hypot((sxx - syy) / 2, sxy), lam2 = (sxx + syy) / 2 - Math.hypot((sxx - syy) / 2, sxy);
+      if (lam1 < 4 * Math.max(lam2, 1e-6)) return; /* 한 줄로 늘어선 낱말만 */
+      /* 기울임: 기준선을 눕힌 뒤 세로에 가까운 획들의 평균 기울기 */
+      const c = Math.cos(-th), s = Math.sin(-th); let sw = 0, sd = 0;
+      gs.forEach(g => g.qs.forEach(q => { const dx = (q[1][0] - q[0][0]) * c - (q[1][1] - q[0][1]) * s, dy = (q[1][0] - q[0][0]) * s + (q[1][1] - q[0][1]) * c, L = Math.hypot(dx, dy); if (L < 0.5 || Math.abs(dy) < 0.6 * L) return; sd += (-dx / dy) * L; sw += L; }));
+      votes.push({ a: th * 180 / Math.PI, sh: sw ? sd / sw : 0, n: gs.length, c: [mx, my], s: Math.max(...gs.map(g => g.s)) });
+    });
+    const near = (a, b) => { let d = Math.abs(((a - b) % 360 + 540) % 360 - 180); return d; };
+    const peaks = [];
+    votes.sort((x, y) => y.n - x.n).forEach(v => { const pk = peaks.find(p => near(p.a, v.a) < 5 || near(p.a, v.a + 180) < 5); if (pk) { pk.n += v.n; pk.shs.push(v.sh); } else peaks.push({ a: v.a, n: v.n, shs: [v.sh] }); });
+    const out = [], flips = [];
+    peaks.filter(p => p.n >= 3).sort((x, y) => y.n - x.n).forEach(p => {
+      const sh = Math.round(p.shs.sort((x, y) => x - y)[p.shs.length >> 1] * 20) / 20;
+      const shq = Math.abs(sh) < 0.15 ? 0 : Math.max(-0.8, Math.min(0.8, sh));
+      if (base.some(([d, h]) => (near(d, p.a) < 6 || near(d, p.a + 180) < 6) && Math.abs(Math.abs(h) - Math.abs(shq)) < 0.2)) { /* 이미 읽는 등각 방향(바로 선 글자): 뒤집힌 방향은 '못 읽은 낱말'이 남을 때만 */
+        [p.a, p.a + 180].forEach(a0 => { const a = ((a0 + 540) % 360) - 180; if (!base.some(([d, h]) => near(d, a) < 6 && Math.abs(h - shq) < 0.2) && !flips.some(([d]) => near(d, a) < 6)) flips.push([a, shq]); }); return; }
+      const nearBase = [p.a, p.a + 180].map(a0 => ((a0 + 540) % 360) - 180).filter(a => base.some(([d]) => near(d, a) < 6));
+      (nearBase.length ? nearBase : [p.a, p.a + 180]).forEach(a0 => { const a = ((a0 + 540) % 360) - 180, s2 = shq; /* 등각 방향 근처면 바로 선 방향만, 처음 보는 방향이면 양쪽 다 (뒤집어도 기울임 값은 같음) */
+        if (base.concat(out).some(([d, h]) => near(d, a) < 6 && Math.abs(h - s2) < 0.2)) return; out.push([a, s2]); });
+    });
+    const r = out.slice(0, 6); r.flips = flips.slice(0, 4); r.words = votes; return r;
+  }
   async function readNumbers(segs, page, opts) {
     opts = opts || {};
     if (TXT) { const NEAR = opts.nearDist || 60, out = [];
-      TXT.forEach(it => { const t = it.t.replace(/[,\s]/g, ''); if (!/^[1-9]\d{0,5}$/.test(t)) return; const m = [it.cx, it.cy]; if (opts.near && opts.near.length && !opts.near.some(([p, q]) => segDist(m, p, q) < NEAR)) return; out.push({ v: +t, txt: t, c: 99, p: m, ang: it.ang, h: it.h, var: -1 }); });
+      /* 한 글자씩 따로 놓인 숫자(일부 CAD 출력): 같은 방향·같은 줄로 이어 붙은 숫자 조각을 하나로 */
+      const frag = TXT.filter(it => /^\d{1,3}$/.test(it.t.trim()) && it.u && it.w > 0), used = new Set(), merged = [];
+      frag.forEach(a0 => { if (used.has(a0)) return; let chain = [a0], cur = a0;
+        for (let k = 0; k < 6; k++) { const ex = [cur.x + cur.u[0] * cur.w, cur.y + cur.u[1] * cur.w];
+          const nx = frag.find(b => !used.has(b) && !chain.includes(b) && Math.abs(((b.ang - cur.ang) % 360 + 540) % 360 - 180) < 4 && Math.abs(b.h - cur.h) < 0.3 * cur.h && Math.hypot(b.x - ex[0], b.y - ex[1]) < 0.45 * cur.h);
+          if (!nx) break; chain.push(nx); cur = nx; }
+        if (chain.length > 1) { chain.forEach(c => used.add(c)); const L = chain[chain.length - 1], x1 = L.x + L.u[0] * L.w, y1 = L.y + L.u[1] * L.w; merged.push(Object.assign({}, a0, { t: chain.map(c => c.t.trim()).join(''), w: Math.hypot(x1 - a0.x, y1 - a0.y), cx: (a0.cx + L.cx) / 2, cy: (a0.cy + L.cy) / 2 })); } });
+      /* 숫자 표기 여러 꼴: 1,250 · 1250mm · (1250) · 1250.0 · 152.5 */
+      TXT.filter(it => !used.has(it)).concat(merged).forEach(it => { const t0 = it.t.replace(/[,\s]/g, '').replace(/mm$/i, ''), mm = t0.match(/^\(?([1-9]\d{0,5})(\.\d)?\)?$/); if (!mm) return; const t = mm[1] + (mm[2] && mm[2] !== '.0' ? mm[2] : ''); const m = [it.cx, it.cy]; if (opts.near && opts.near.length && !opts.near.some(([p, q]) => segDist(m, p, q) < NEAR)) return; out.push({ v: +t, txt: t, c: 99, p: m, ang: it.ang, h: it.h, var: -1 }); });
       return out; }
     const prog = opts.progress || (() => {});
     const MAXL = opts.maxStroke || 8, NEAR = opts.nearDist || 60;
@@ -63,10 +114,11 @@
     prog('치수 읽기 준비 중…');
     const w = await getWorker(); await w.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '11' });
     const cx = (rg[0] + rg[2]) / 2, cy = (rg[1] + rg[3]) / 2, RW = (rg[2] - rg[0]) * K, RH = (rg[3] - rg[1]) * K;
-    const out = [];
-    for (let vi = 0; vi < VARS.length; vi++) {
-      const [deg, sh] = VARS[vi];
-      prog('도면 치수 읽는 중… (' + (vi + 1) + '/' + VARS.length + ')');
+    const WA = wordAngles(T, VARS), out = [], VV = VARS.concat(WA);
+    let flipDone = false;
+    for (let vi = 0; vi < VV.length; vi++) {
+      const [deg, sh] = VV[vi];
+      prog('도면 치수 읽는 중… (' + (vi + 1) + '/' + VV.length + ')');
       const th = deg * Math.PI / 180, c = Math.cos(th), s = Math.sin(th);
       // 페이지(pt) → 이미지(px): 중심 기준 회전(+deg = 반시계) 후 기울임(x += sh*y)
       const D = Math.ceil(Math.hypot(RW, RH)), CW = Math.ceil(D + Math.abs(sh) * D), CH = D;
@@ -83,11 +135,18 @@
         let ang = Math.atan2(e[1] - st[1], e[0] - st[0]) * 180 / Math.PI;
         const hgt = (b.y1 - b.y0) / K;
         if (hgt < 1.2 || hgt > 12) return;
-        out.push({ v: +t, txt: t, c: Math.round(wd.confidence), p: m, ang, h: hgt, var: vi });
+        if ([1504, 3004, 4004, 6004, 9004, 15004, 25004].includes(+t)) return; /* 플랜지 등급 '300#'의 #을 4로 읽은 것 */
+        if (vi >= VARS.length && wd.confidence < 75) return; /* 새로 찾은 방향에서 읽은 숫자는 확신이 높을 때만 */
+        out.push({ v: +t, txt: t, c: Math.round(wd.confidence), p: m, ang, h: hgt, var: vi, tier: vi < VARS.length ? 0 : vi < VARS.length + WA.length ? 1 : 2 });
       });
+      /* 다 읽고 나서 못 읽은 낱말(숫자 자리)이 여럿 남으면, 거꾸로 쓰인 글자일 수 있으니 뒤집힌 방향으로 한 번 더 */
+      if (vi === VV.length - 1 && !flipDone && WA.flips && WA.flips.length) { flipDone = true;
+        const left = (WA.words || []).filter(w => w.n >= 2 && !out.some(o => Math.hypot(o.p[0] - w.c[0], o.p[1] - w.c[1]) < Math.max(4, w.s * 1.5)));
+        const all = (WA.words || []).filter(w => w.n >= 2).length; /* 글자 대부분을 못 읽었을 때만(도면 전체가 거꾸로) — 일부 남은 글자(태그·라인 번호)를 뒤집어 읽으면 엉뚱한 숫자가 생김 */
+        const got = out.filter(o => o.tier === 0).length; if (left.length >= 2 && got < Math.max(3, 0.25 * all)) WA.flips.forEach(v => VV.push(v)); } /* 기본 방향에서 숫자를 거의 못 읽었을 때만 */
     }
-    // 같은 자리 중복은 확신이 가장 큰 것만
-    out.sort((a, b) => b.c - a.c);
+    // 같은 자리 중복은 확신이 가장 큰 것만 — 단, 기본 방향(등각)에서 읽은 것이 먼저, 새로 찾은 방향·뒤집은 방향은 빈자리만 채움
+    out.sort((a, b) => (a.tier || 0) - (b.tier || 0) || b.c - a.c);
     const keep = [];
     out.forEach(n => { if (!keep.some(k => Math.hypot(k.p[0] - n.p[0], k.p[1] - n.p[1]) < Math.max(4, n.h * 1.2))) keep.push(n); });
     prog('');
@@ -119,14 +178,15 @@
         const adiff = (x, y) => { let q = Math.abs(((x - y) % 180 + 180) % 180); return Math.min(q, 180 - q); };
         let da = adiff(n.ang, sa), off = false;
         if (s.rollSeg && s.legA && da > 18) { const dl = Math.min(...s.legA.map(x => adiff(n.ang, x))); da = dl; off = true; } // 경사 구간: 배관을 따라 잰 치수가 우선, 없으면 빗금 삼각형 변 치수
-        if (da > 18) return;                                  // 글자 방향이 배관 방향과 같아야 함
+        /* 글자 방향이 배관 방향과 같아야 함 — 단, 숫자를 늘 가로로 쓰는 도면(글자 방향 ≠ 치수선 방향)은 숫자 옆에 이 구간과 나란한 치수선 화살촉이 있으면 받아들임 */
+        let unal = 0; if (da > 18) { const ok = arrows && arrows.some(a => { const al = Math.hypot(a.dir[0], a.dir[1]) || 1; if (Math.abs(a.dir[0] * u[0] + a.dir[1] * u[1]) < 0.9 * al) return false; const w = [a.tip[0] - n.p[0], a.tip[1] - n.p[1]]; return Math.abs(w[0] * u[1] - w[1] * u[0]) < 10 && Math.abs(w[0] * u[0] + w[1] * u[1]) < L * 0.8 + 30; }); if (!ok) return; unal = 14; da = 0; }
         const v = [n.p[0] - p0[0], n.p[1] - p0[1]], t = (v[0] * u[0] + v[1] * u[1]) / L, d = Math.abs(v[0] * u[1] - v[1] * u[0]);
         if (t < -0.25 || t > 1.25 || d > 70) return;
         // 밸브 자리 바로 위의 숫자는 그 밸브의 면간(F-F) 치수일 가능성이 큼 → 앞뒤 구간 치수 후보에서 뒤로
         const pv = si > 0 ? r.steps[si - 1] : null, ffP = (s.t === "valve" && Math.abs(t - 1) * L < 25 ? 25 : 0) + (pv && pv.t === "valve" && Math.abs(t) * L < 25 ? 25 : 0);
         /* 치수선 화살촉이 숫자 옆(같은 방향 선 위)에 없으면 치수가 아닐 수 있음(라벨 글자를 숫자로 잘못 읽음 등) → 뒤로 */
         const noArr = arrows && arrows.length && !arrows.some(a => { const al = Math.hypot(a.dir[0], a.dir[1]) || 1; if (Math.abs(a.dir[0] * u[0] + a.dir[1] * u[1]) < 0.85 * al) return false; const w = [a.tip[0] - n.p[0], a.tip[1] - n.p[1]]; return Math.abs(w[0] * u[1] - w[1] * u[0]) < 10 && Math.abs(w[0] * u[0] + w[1] * u[1]) < L * 0.8 + 30; }) ? 30 : 0;
-        const sc = d + Math.abs(t - 0.5) * L * 0.35 + da * 0.4 - n.c * 0.05 + ffP + noArr;
+        const sc = d + Math.abs(t - 0.5) * L * 0.35 + da * 0.4 - n.c * 0.05 + ffP + noArr + unal;
         cands.push({ ri, si, ni, sc, off });
       });
     }));
@@ -486,5 +546,5 @@
     await setP(w, '0123456789', 11);
     return res;
   }
-  window.P3DOCR = { readBOMText, catDesc, setText, readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
+  window.P3DOCR = { _wa: T => wordAngles(T, VARS), readBOMText, catDesc, setText, readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
 })();

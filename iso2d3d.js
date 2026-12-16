@@ -96,6 +96,7 @@ RULES
   function fkOf(R, n) { n = +n; const by = R && R.fkBy || {}; const k = Object.keys(by).find(z => Math.abs(+z - n) < 0.01); if (k) return by[k]; if (R && R.fk) return R.fk; return n <= 1.5 ? 'sw' : 'wn'; }
   function fkFromBom(bom) { const by = {}; ((bom && bom.rows) || []).forEach(x => { if (!/FLANGE/i.test(x.cat || '') || /BLIND|ORIFICE|SPECTACLE/i.test((x.cat || '') + ' ' + (x.desc || ''))) return; const d = ' ' + (x.desc || '').toUpperCase().replace(/[-_.,/]/g, ' ') + ' ';
       let k = null; for (const w of Object.keys(FKW)) if (new RegExp('\\s' + w + '\\s').test(d)) { k = FKW[w]; break; } if (k && x.size) by[+x.size] = k; }); return by; }
+  const teeMh = (t, h) => { try { return (t.ce || 'bw') === 'bw' && +t.nps2 && +t.nps2 < +t.nps && P.teeM && P.teeM(t.nps, t.nps2) || h; } catch (e) { return h; } };
   function buildRoute(R, src) {
     const out = [], errs = [], cnt = {};
     let id = 1;
@@ -269,7 +270,8 @@ RULES
             const t = mk('tee', { pos: [0, 0, 0], axis: d, branch: bd, nps: st.nps, nps2: n2 });
             const h = t.len / 2; t.pos = R1(add3(C, d, -h)); pipeTo(t.pos, si);
             st.cur = add3(C, d, h); st.cen = C;
-            if (p.id) tees[p.id] = { center: C, free: add3(C, bd, h), freeDir: bd, freeNps: n2 };
+            const hm = teeMh(t, h); /* 레듀싱 티 가지 끝 = ASME B16.9 M */
+            if (p.id) tees[p.id] = { center: C, free: add3(C, bd, hm), freeDir: bd, freeNps: n2 };
             break;
           }
           case 'tee_in': {
@@ -278,7 +280,7 @@ RULES
             const nr = +p.nps_run || st.nps;
             const t = mk('tee', { pos: [0, 0, 0], axis: rd, branch: neg(d), nps: nr, nps2: st.nps });
             const h = t.len / 2; t.pos = R1(add3(C, rd, -h));
-            pipeTo(add3(C, d, -h), si);
+            pipeTo(add3(C, d, -teeMh(t, h)), si);
             st.cur = add3(C, rd, h); st.cen = C; st.dir = rd; st.nps = nr;
             if (p.id) tees[p.id] = { center: C, free: add3(C, rd, -h), freeDir: neg(rd), freeNps: nr };
             break;
@@ -817,6 +819,9 @@ RULES
     const R = W.R, cls = +R.cls || 150;
     const ce = [.5, .75, 1, 1.5, 2].includes(+n) ? (R.ce || 'sw') : 'bw';
     if (kind === 'elbow') { const e = P.eg({ type: 'elbow', kind: 'lr90', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }); const a = +eang || 90; return Math.abs(a - 90) < 0.5 ? e.R : (Math.abs(a - 45) < 0.5 ? P.eg({ type: 'elbow', kind: 'lr45', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }).R : e.R) * Math.tan(a * Math.PI / 360); }
+    if (kind === 'teeb') { /* 가지 라인의 시작 = 티 가지 끝: 레듀싱 티면 ASME B16.9 가지 M (런 크기 × 가지 크기) */
+      let rn = null; R.runs.forEach((rr, rj) => rr.steps.forEach((st, sj) => { if (st.t === 'tee' && r0 && r0.start && st.id === r0.start.tee) rn = npsAt(rj, sj); }));
+      const M = rn && +rn > +n && ce === 'bw' && P.teeM ? P.teeM(rn, n) : null; return M || P.dflen({ type: 'tee', nps: n, ce }) / 2; }
     if (kind === 'tee' || kind === 'tee_in') return P.dflen({ type: 'tee', nps: n, ce }) / 2;
     const fk = fkOf(R, n), NIP = 50; /* 소켓웰드·슬립온 플랜지는 엘보·티와 바로 붙지 않고 사이에 니플(짧은 배관)이 들어감 → 니플 최소 길이(약 50mm)로 추정하고 검토에 '확인' 표시 */
     const flL = P.HGx(cls, 'RF', n) + P.dflen({ type: 'flange', nps: n, kind: fk === 'wn' ? 'wn' : fk, cls }) + (fk === 'wn' ? 0 : NIP);
@@ -840,7 +845,7 @@ RULES
       if (s._wd.filter(t => t > 0.12 && t < 0.88).length > (vInv ? 1 : 0)) return; /* 사이에 용접점이 있으면 배관이 있음 → 물어봄 (밸브 맞붙음은 피팅-플랜지 용접 1개까지) */
       if (['flange', 'valve'].includes(s.t) && !s.okType) return;
       const n = npsAt(ri, si);
-      const a = si === 0 ? (r.start && r.start.tee ? 'tee' : r.startFl ? 'flange' : (s._wd.some(t => t <= 0.12) ? 'weld' : null)) : r.steps[si - 1].t;
+      const a = si === 0 ? (r.start && r.start.tee ? 'teeb' : r.startFl ? 'flange' : (s._wd.some(t => t <= 0.12) ? 'weld' : null)) : r.steps[si - 1].t;
       const b = s.t === 'end' ? (s._wd.some(t => t >= 0.88) ? 'weld' : null) : s.t;
       /* 플랜지 밸브 바로 뒤가 라인 끝(배관·용접점 없음) = 밸브 면이 기존 배관·다음 장과 맞대는 곳 → 밸브 중심-끝 = 면간 절반 + 가스켓 절반 */
       if (s.t === 'end' && a === 'valve' && vInv && !s._wd.some(t => t > 0.12 && t < 0.88) && (s.guess === 'flange' || s.end === 'flange')) {
@@ -848,7 +853,7 @@ RULES
       /* 반대로, 라인 시작이 플랜지 밸브 면(시작 플랜지 표시, 사이 용접점 없음)이면 시작-밸브 중심도 같은 값 */
       if (si === 0 && s.t === 'valve' && (r.startFl || s._pt < 12) && !(r.start && r.start.tee) && vInv && !s._wd.some(t => t > 0.12 && t < 0.88)) {
         const VL = stdVLen(r, si, s); if (VL) { s.d = Math.round((VL / 2 + P.HGx(+W.R.cls || 150, 'RF', n)) * 10) / 10; r.startVTie = true; s.okLen = true; s.auto = 'fit'; delete s.est; delete s.conf; } return; }
-      if (![a, b].some(k => k === 'elbow' || k === 'tee' || k === 'tee_in')) return;
+      if (![a, b].some(k => k === 'elbow' || k === 'tee' || k === 'teeb' || k === 'tee_in')) return;
       if ((a === 'valve' || b === 'valve') && !vInv) return;
       const pa = si > 0 ? r.steps[si - 1] : null, ha = fitHalf(a, n, pa && pa.eang, pa, r, si - 1), hb = fitHalf(b, n, s.eang, s, r, si); if (ha == null || hb == null) return;
       s.d = Math.round((ha + hb) * 10) / 10; s.okLen = true; s.auto = 'fit'; delete s.est; delete s.conf;

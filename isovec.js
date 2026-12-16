@@ -440,7 +440,11 @@
         const ang = deg(b[0] - a[0], b[1] - a[1]); if (angDiff(ang, la) < 10) return;
         if (isoAng(ang)) { if (n <= 14) cross.push(sx); } else if (n >= 7) diag.push(sx); });
       cross.sort((x, y) => x - y); const g = []; cross.forEach(v => { const c = g[g.length - 1]; if (c && v - c.e < 3) c.e = v; else g.push({ b: v, e: v }); });
-      for (let i = 0; i + 1 < g.length; i++) { const A1 = g[i], B1 = g[i + 1], gap = B1.b - A1.e; if (gap < 6 || gap > 16) continue;
+      for (let i = 0; i + 1 < g.length; i++) { const A1 = g[i], B1 = g[i + 1], gap = B1.b - A1.e;
+        /* 체크 밸브(삼각형 ▷|): 빗선 두 개가 한쪽 면에서 만나므로 엇갈림 자리가 몸통 가운데가 아니라 한쪽 끝 → 게이트(⋈, 가운데서 엇갈림)로 읽은 것을 체크로 고치고 중심은 두 면 가운데로 */
+        if (gap >= 6 && gap <= 60) { const sv0 = (A1.e + B1.b) / 2, ex = (l.feats || []).find(f => f.t === 'valve' && f.iso && f.s >= A1.b - 1 && f.s <= B1.e + 1);
+          if (ex) { if (ex.vt === 'gate' && Math.abs(ex.s - sv0) > 0.25 * gap) { ex.s = sv0; ex.vt = 'check'; ex.vg = 'check'; } i++; continue; } }
+        if (gap < 6 || gap > 16) continue;
         const inn = diag.filter(v => v > A1.e + 1 && v < B1.b - 1); if (!inn.length) continue;
         const sv = (A1.e + B1.b) / 2; if ((l.feats || []).some(f => f.t === 'valve' && f.iso && Math.abs(f.s - sv) < 10)) continue;
         l.feats = (l.feats || []).filter(f => !(Math.abs(f.s - sv) < gap / 2 + 4)); // 양쪽 플랜지 표시는 밸브(플랜지형)에 포함
