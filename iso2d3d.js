@@ -762,6 +762,7 @@ RULES
     const eq = (a, b) => Math.abs(+a - +b) < 0.01;
     if (red) { const r = bm.rows.find(r => r.cat === 'REDUCER' && r.size2 && eq(r.size, cur) && +r.size2 < cur); if (r) return +r.size2; }
     else { const t = bm.rows.find(r => r.cat === 'TEE' && r.size2 && eq(r.size, cur) && +r.size2 < cur); if (t) return +t.size2;
+      { const o = bm.rows.find(r => r.cat === 'OLET' && r.size2 && eq(r.size, cur) && +r.size2 < cur); if (o) return +o.size2; } /* 올렛(4"X1") → 가지 1" */
       if (bm.rows.some(r => r.cat === 'TEE' && eq(r.size, cur) && !(r.size2 && +r.size2 < cur)) && !bm.rows.some(r => /SWAGE|NIPPLE/.test(r.cat) && eq(r.size, cur))) return cur; } // 같은 지름 티만 있음 → 가지도 같은 크기 (가지 뒤 레듀서는 따로)
     const zs = [...new Set(bm.rows.filter(r => r.size && +r.size < cur - 0.01 && !/^(PIPE|GASKET|STUD\/BOLT)$/.test(r.cat)).map(r => +r.size))];
     return zs.length === 1 ? zs[0] : null;
@@ -1032,7 +1033,8 @@ RULES
     if (mini) { const mg = mini.getContext('2d'), ms = mini.width / W.big.width; mini.height = Math.round(W.big.height * ms); mg.drawImage(W.big, 0, 0, mini.width, mini.height); mg.strokeStyle = '#dc2626'; mg.lineWidth = 2; mg.strokeRect(x0 * ms, y0 * ms, w * ms, h * ms); }
   }
   function wRender() {
-    if (W.fixAt != null && W.hist.length > W.fixAt && W.q.phase !== 'done') { W.q = { ri: 0, si: 0, phase: 'done' }; W.fixAt = null; }
+    if (W.fixAt != null && W.hist.length > W.fixAt) { if (W.q.phase !== 'done') W.q = { ri: 0, si: 0, phase: 'done' }; W.fixAt = null;
+      if (W.batchI != null && B && !B.run) { const w = W; setTimeout(async () => { if (W !== w) return; try { await wBuild(); } catch (e) { } if (W === w) bBack(); }, 0); return; } /* 일괄 변환 확인 항목: 답하면 그 장만 다시 만들고 목록으로 (완료 표시) */ }
     const R = W.R, q = W.q, r = R.runs[q.ri], s = r && r.steps[q.si];
     const done0 = W.hist.length, total = done0 + wRemain(), idx = Math.min(total, done0 + 1);
     const btn = (v, l, cls) => `<button data-wz="${E(String(v))}"${cls ? ` class="${cls}"` : ''}>${l}</button>`;
@@ -1383,12 +1385,12 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
     await wBuild();
   }
   // 도면 BOM ↔ 3D 자재 비교
-  const CATK = { PIPE: '배관', 'ELBOW 90': '90° 엘보', 'ELBOW 45': '45° 엘보', 'ELBOW X': '각도 맞춤 엘보 (도면 BOM과 확인)', ELBOW: '엘보', TEE: '티', REDUCER: '레듀서', CAP: '캡', FLANGE: '플랜지', 'BLIND FLANGE': '블라인드 플랜지', GASKET: '가스켓', 'STUD/BOLT': '스터드 볼트', 'GATE V/V': '게이트 밸브', 'GLOBE V/V': '글로브 밸브', 'CHECK V/V': '체크 밸브', 'BALL V/V': '볼 밸브', 'BFLY V/V': '버터플라이 밸브', 'PLUG V/V': '플러그 밸브', 'CONTROL V/V': '제어 밸브', VALVE: '밸브', NIPPLE: '니플', 'SWAGE NIPPLE': '스웨지 니플', COUPLING: '커플링', STRAINER: '스트레이너', UNION: '유니언', OLET: '올렛' };
+  const CATK = { PIPE: '배관', 'ELBOW 90': '90° 엘보', 'ELBOW 45': '45° 엘보', 'ELBOW X': '각도 맞춤 엘보 (도면 BOM과 확인)', ELBOW: '엘보', TEE: '티', REDUCER: '레듀서', CAP: '캡', OLET: '올렛', FLANGE: '플랜지', 'BLIND FLANGE': '블라인드 플랜지', GASKET: '가스켓', 'STUD/BOLT': '스터드 볼트', 'GATE V/V': '게이트 밸브', 'GLOBE V/V': '글로브 밸브', 'CHECK V/V': '체크 밸브', 'BALL V/V': '볼 밸브', 'BFLY V/V': '버터플라이 밸브', 'PLUG V/V': '플러그 밸브', 'CONTROL V/V': '제어 밸브', VALVE: '밸브', NIPPLE: '니플', 'SWAGE NIPPLE': '스웨지 니플', COUPLING: '커플링', STRAINER: '스트레이너', UNION: '유니언', OLET: '올렛' };
   function bomCompare(bom, items) {
     const O = window.P3DOCR, rows = {}, key = (c, z, z2) => c + '|' + (z == null ? '?' : z) + (z2 ? 'x' + z2 : '');
     const put = (c, z, z2, side, q) => { if (!c) return; const k = key(c, z, z2); const r = rows[k] = rows[k] || { c, z, z2, d: 0, m: 0, dn: 0 }; if (side === 'd' && (q == null || isNaN(q))) r.nq = 1; else r[side] += q || 0; if (side === 'd') r.dn++; };
     const ek = (c, t) => c !== 'ELBOW' ? c : /롤링/.test(t) ? 'ELBOW X' : /45/.test(t) ? 'ELBOW 45' : 'ELBOW 90'; // 엘보는 각도별로
-    bom.rows.forEach(r => { const sw = /SWAGE/.test(r.cat || '') && r.size2; /* 스웨지 니플은 3D에서 동심 레듀서로 그림 → 같은 줄로 대조 */ put(sw ? 'REDUCER' : ek(r.cat, (r.code || '') + ' ' + (r.desc || '')), r.size, r.cat === 'REDUCER' || sw ? r.size2 : null, 'd', r.qty == null ? NaN : r.qty); });
+    bom.rows.forEach(r => { if (r.cat === 'OLET') { put('OLET', r.size2 || r.size, null, 'd', r.qty); return; } const sw = /SWAGE/.test(r.cat || '') && r.size2; /* 스웨지 니플은 3D에서 동심 레듀서로 그림 → 같은 줄로 대조 */ put(sw ? 'REDUCER' : ek(r.cat, (r.code || '') + ' ' + (r.desc || '')), r.size, r.cat === 'REDUCER' || sw ? r.size2 : null, 'd', r.qty == null ? NaN : r.qty); });
     (items || []).forEach(it => {
       if (it.code === 'PIPE SUPPORT') return;
       let c = /STRAINER/.test(it.code) ? 'STRAINER' : O.catOf(it.code); if (!c) return;
@@ -1397,6 +1399,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
       let z = O.sizeNum(parts[0]), z2 = null;
       if (c === 'REDUCER' && parts[1]) z2 = O.sizeNum(parts[1]);
       if (c === 'TEE') z2 = null;
+      if (c === 'OLET' && parts[1]) z = O.sizeNum(parts[1]); /* 올렛은 가지(출구) 크기로 대조 */
       put(c, z, z2, 'm', it.q);
     });
     // 도면에 '밸브'로만 읽힌 줄은 같은 크기의 3D 밸브와 맞춤
@@ -1491,7 +1494,8 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
   }
   async function wBuild() {
     prepBuild(); /* 시작 끝 블라인드(도면 BOM에 남은 블라인드) · 끝 너머 인라인 부품 */
-    const b = buildRoute(W.R, W.src); W.bErrs = (b.errs || []).concat(b.notes || []);
+    const b = buildRoute(W.R, W.src);
+    { const ol = oletize(b.objs, W.bom); if (ol.length) (b.notes = b.notes || []).push({ lv: 'info', msg: '도면 BOM의 올렛 ' + ol.length + '개를 가지 자리에 넣었습니다 (' + ol.map(o => nf(o.nps) + '×' + nf(o.nps2)).join(', ') + ')' }); } W.bErrs = (b.errs || []).concat(b.notes || []);
     const tt = W.title || {}, me = { ln: W.R.line_no || tt.line_no || '', sht: tt.sht || null, of: tt.of || null };
     const ends = openEnds(W.R);
     // 도면에서 읽은 'SEE 2/3' 표시를 가까운 끝에 붙임
@@ -1833,8 +1837,22 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
       if (nb > ub) r0.startBlind = true; } } }
     inlResolve();
   }
+  /* 도면 BOM에 올렛(웰돌렛·소콜렛 등)이 있으면, 같은 가지 크기의 축소 티 중 BOM 티 수를 넘는 것을 올렛으로 */
+  function oletize(objs, bom) {
+    if (!bom || !bom.rows || !P.teeToOlet) return [];
+    const eq = (a, b) => a != null && b != null && Math.abs(+a - +b) < 0.01, out = [];
+    const ol = bom.rows.filter(r => r.cat === 'OLET' && (r.size || r.size2));
+    const bys = new Map(); ol.forEach(r => { const z2 = r.size2 || r.size, k = String(z2); const e = bys.get(k) || { z2, n: 0, kind: r.olk || 'wol', z: r.size2 ? r.size : null }; e.n += (+r.qty || 1); bys.set(k, e); });
+    bys.forEach(e => {
+      const tees = objs.filter(o => o.type === 'tee' && eq(o.nps2 || o.nps, e.z2) && +o.nps2 < +o.nps && (!e.z || eq(o.nps, e.z)));
+      const bt = bom.rows.filter(r => r.cat === 'TEE' && eq(r.size2, e.z2)).reduce((a, r) => a + (+r.qty || 1), 0);
+      let n = Math.min(e.n, tees.length - bt);
+      for (const t of tees) { if (n <= 0) break; const r = P.teeToOlet(objs, t, e.kind); if (r) { n--; out.push(r.olet); } }
+    });
+    return out;
+  }
   function trialVf(w) {
-    try { prepBuild(); const b = buildRoute(w.R, w.src); const keep = w.bErrs; w.bErrs = (b.errs || []).concat(b.notes || []); w._trialObjs = b.objs; const v = verify(w); w.bErrs = keep; delete w._trialObjs; return v; } catch (e) { delete w._trialObjs; return null; }
+    try { prepBuild(); const b = buildRoute(w.R, w.src); oletize(b.objs, w.bom); const keep = w.bErrs; w.bErrs = (b.errs || []).concat(b.notes || []); w._trialObjs = b.objs; const v = verify(w); w.bErrs = keep; delete w._trialObjs; return v; } catch (e) { delete w._trialObjs; return null; }
   }
   const ALTPH = { roll: v => /^roll:/.test(v), type: v => /^type:(flange|gate|check|globe|ball)$/.test(v), end: v => /^end:(open|cap|blind|flange)$/.test(v), branch: v => /^br:[\d.]+$/.test(v), rsize: v => /^rs:[\d.]+$/.test(v), vsize: v => /^vs:[\d.]+$/.test(v) };
   const vfBad = v => v ? v.items.reduce((a, i) => a + (i.lv === 'ok' ? 0 : (i.w || 1)), 0) : 1e9; /* BOM 개수 차이는 차이만큼(최대 5) */
@@ -1965,19 +1983,19 @@ ${fs.length ? `<table class="btt"><thead><tr><th style="width:36px"><input type=
   // 같은 이유는 한 줄로 (예: 1-2 1-3 1-5 표시 종류를 모름)
   function fGroup(fl) { const m = new Map(); fl.forEach((f, j) => { const k = f.why.replace(/\d+(\.\d+)?\s*mm|\d+%|— [^—]*\d[^—]*$/g, '#'); const g = m.get(k) || m.set(k, { why: f.why, js: [], n: 0 }).get(k); g.js.push(j); g.n++; if (g.n > 1) g.why = f.why.replace(/\s*[—-]\s*(어림값|읽은 확신)[^—]*$/, '') + (/(어림값)/.test(f.why) ? ' — 어림값 사용' : ''); }); return [...m.values()]; }
   function bHtml() {
-    const L = B.list, done = L.filter(x => x.st === 'ok'), nf2 = L.reduce((a, x) => a + (x.flags ? x.flags.length : 0), 0), cur = L.findIndex(x => x.st === 'run');
+    const L = B.list, done = L.filter(x => x.st === 'ok'), rem = x => (x.flags || []).filter(f => !f.done).length, nf2 = L.reduce((a, x) => a + rem(x), 0), nAll = L.reduce((a, x) => a + (x.flags ? x.flags.length : 0), 0), cur = L.findIndex(x => x.st === 'run');
     const prog = Math.round(L.filter(x => !['wait', 'run'].includes(x.st)).length / L.length * 100);
     const vfb = x => x.vf != null ? ` <span class="bdg ${x.vf >= 95 ? 'ok' : x.vf >= 80 ? 'warn' : 'bad'}" title="자동 검증: 도면 요소와 3D가 맞는 비율">검증 ${x.vf}%</span>` : '';
-    const stc = x => (x.st === 'ok' ? (x.flags.length ? `<span class="bdg warn">확인 ${x.flags.length}</span>` : '<span class="bdg ok">완료</span>') : x.st === 'run' ? '<span class="bdg run">진행 중</span>' : x.st === 'fail' ? '<span class="bdg bad">실패</span>' : x.st === 'skip' ? '<span class="bdg">건너뜀</span>' : '<span class="bdg">대기</span>') + (x.st === 'ok' ? vfb(x) : '');
+    const stc = x => (x.st === 'ok' ? (rem(x) ? `<span class="bdg warn">확인 ${rem(x)}${rem(x) < x.flags.length ? ' / ' + x.flags.length : ''}</span>` : x.flags.length ? '<span class="bdg ok">확인 완료</span>' : '<span class="bdg ok">완료</span>') : x.st === 'run' ? '<span class="bdg run">진행 중</span>' : x.st === 'fail' ? '<span class="bdg bad">실패</span>' : x.st === 'skip' ? '<span class="bdg">건너뜀</span>' : '<span class="bdg">대기</span>') + (x.st === 'ok' ? vfb(x) : '');
     const joinT = x => !x.placed ? '<span class="mut">—</span>' : x.placed.kind === 'join' ? '🔗 ' + E(x.placed.lab.replace(/\s*\(.*?\)\s*/, ' ')) : '📍 좌표';
     const row = (x, i) => `<tr class="${x.st === 'run' ? 'on' : ''}"><td class="num">${i + 1}</td><td><div class="bt-n">${E(x.name)}</div>${x.st === 'run' ? `<div class="mut" data-btmsg="${x.id}">${E(x.msg || '')}</div>` : x.st === 'fail' ? `<div class="bt-err">${E(x.why || '')}</div>` : ''}</td>
 <td>${x.st === 'ok' ? E(x.ln || '—') + (x.sht ? ` <span class="mut">${x.sht}/${x.of || '?'}</span>` : '') : ''}</td><td class="num">${x.st === 'ok' ? x.n : ''}</td><td>${x.st === 'ok' ? joinT(x) : ''}</td><td>${x.st === 'ok' && x.cls ? E(x.cls) : ''}</td><td>${stc(x)}</td>
-<td class="nw">${x.st === 'ok' ? `<button data-bt="open:${i}" class="ghost" ${B.run ? 'disabled title="모든 도면을 다 만든 뒤에 열 수 있습니다"' : ''}>${x.flags.length ? '확인하기' : '열기'}</button>` : (x.st === 'fail' || x.st === 'skip') && !B.run ? `<button data-bt="retry:${i}" class="ghost">↻ 다시 시도</button>` : ''}</td></tr>${x.st === 'ok' && x.flags.length ? `<tr class="bt-fl"><td></td><td colspan="7"><ul>${fGroup(x.flags).map(g => `<li>${g.js.map(j => `<button class="lnk" data-bt="fix:${i}:${j}">${E(x.flags[j].at)}</button>`).join(' ')} ${E(g.why)}</li>`).join('')}</ul></td></tr>` : ''}`;
+<td class="nw">${x.st === 'ok' ? `<button data-bt="open:${i}" class="ghost" ${B.run ? 'disabled title="모든 도면을 다 만든 뒤에 열 수 있습니다"' : ''}>${rem(x) ? '확인하기' : '열기'}</button>` : (x.st === 'fail' || x.st === 'skip') && !B.run ? `<button data-bt="retry:${i}" class="ghost">↻ 다시 시도</button>` : ''}</td></tr>${x.st === 'ok' && x.flags.length ? `<tr class="bt-fl"><td></td><td colspan="7"><ul class="bt-fx">${fGroup(x.flags).map(g => { const dn = g.js.every(j => x.flags[j].done); return `<li class="${dn ? 'dn' : ''}"><label class="fk" title="고칠 것이 없으면 완료로 표시"><input type="checkbox" data-fk="${i}:${g.js.join(',')}"${dn ? ' checked' : ''}${B.run ? ' disabled' : ''}> 완료</label>${g.js.map(j => `<button class="lnk${x.flags[j].done ? ' ok' : ''}" data-bt="fix:${i}:${j}" title="눌러서 그 자리 고치기">${x.flags[j].done ? '✓ ' : ''}${E(x.flags[j].at)}</button>`).join(' ')} <span class="fw">${E(g.why)}</span></li>`; }).join('')}</ul>${rem(x) > 1 && !B.run ? `<div class="bt-fa"><button class="lnk" data-bt="alldone:${i}">이 도면 남은 ${rem(x)}개 모두 완료로 표시</button></div>` : ''}</td></tr>` : ''}`;
     const head = B.run ? `<div class="bt-hd"><div class="wzbar"><i style="width:${prog}%"></i></div><span class="mut">${cur + 1} / ${L.length}</span><button data-bt="stop" class="ghost">${B.stop ? '멈추는 중…' : '멈추기'}</button></div>`
-      : `<div class="bt-sum"><div><b>${done.length}</b><span>3D 완료</span></div><div><b>${L.filter(x => x.st === 'fail').length}</b><span>실패</span></div><div class="${nf2 ? 'w' : ''}"><b>${nf2}</b><span>확인 필요</span></div><div><b>${done.reduce((a, x) => a + x.n, 0)}</b><span>부품</span></div><div><b>${done.filter(x => x.placed).length}</b><span>이어 붙임</span></div></div>`;
+      : `<div class="bt-sum"><div><b>${done.length}</b><span>3D 완료</span></div><div><b>${L.filter(x => x.st === 'fail').length}</b><span>실패</span></div><div class="${nf2 ? 'w' : ''}"><b>${nf2}${nAll && nf2 < nAll ? '<small> / ' + nAll + '</small>' : ''}</b><span>${nAll && !nf2 ? '확인 모두 완료' : '남은 확인'}</span></div><div><b>${done.reduce((a, x) => a + x.n, 0)}</b><span>부품</span></div><div><b>${done.filter(x => x.placed).length}</b><span>이어 붙임</span></div></div>`;
     return `<div class="bt">${head}<table class="btt"><thead><tr><th class="num">#</th><th>도면</th><th>라인 번호</th><th class="num">부품</th><th>이음</th><th>클래스</th><th>상태</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table>
-${B.run ? '<p class="mut">도면마다 치수·BOM 글자를 읽느라 한 장에 수십 초 걸립니다. 이 창을 닫지 마세요.</p>' : `<p class="mut">확인 필요 항목을 누르면 그 질문으로 바로 가고, 답하면 검토 화면으로 돌아옵니다. 검토 화면에서 "3D로 만들기"를 누르면 그 장만 다시 만듭니다.</p>
-<div class="row bt-ft"><button data-att="back">← 첨부 목록</button><span style="flex:1"></span>${L.some(x => x.st === 'fail' || x.st === 'skip') ? `<button data-bt="retryall">↻ 실패한 도면 다시 시도 (${L.filter(x => x.st === 'fail' || x.st === 'skip').length})</button>` : ''}<button data-bt="acc" class="ghost">📊 정확도 점검</button><button data-bt="see" class="pri">3D로 보기</button></div>`}</div>`;
+${B.run ? '<p class="mut">도면마다 치수·BOM 글자를 읽느라 한 장에 수십 초 걸립니다. 이 창을 닫지 마세요.</p>' : `${B.final ? `<p class="bt-ok">✓ 최종 3D를 만들었습니다 — 도면 ${done.length}장, 부품 ${done.reduce((a, x) => a + x.n, 0)}개.</p>` : `<p class="mut">확인 항목(밑줄)을 누르면 그 자리 질문으로 가고, 답하면 그 장만 다시 만들어 <b>✓ 완료</b>로 표시됩니다. 고칠 것이 없으면 '완료'에 체크하세요. 남은 확인이 0이 되면 <b>최종 3D 만들기</b>로 마무리합니다.</p>`}
+<div class="row bt-ft"><button data-att="back">← 첨부 목록</button><span style="flex:1"></span>${L.some(x => x.st === 'fail' || x.st === 'skip') ? `<button data-bt="retryall">↻ 실패한 도면 다시 시도 (${L.filter(x => x.st === 'fail' || x.st === 'skip').length})</button>` : ''}<button data-bt="acc" class="ghost">📊 정확도 점검</button><button data-bt="see" class="ghost">3D 미리 보기</button>${done.length ? `<button data-bt="final" class="pri"${nf2 ? ` disabled title="남은 확인 ${nf2}개를 고치거나 완료로 표시하세요"` : ''}>${B.final ? '✓ 최종 3D 다시 만들기' : nf2 ? '최종 3D 만들기 (남은 확인 ' + nf2 + ')' : '최종 3D 만들기'}</button>` : ''}</div>`}</div>`;
   }
   async function bOpen(i, j) {
     const it = B.list[i]; if (!it || !it.W) return;
@@ -1990,7 +2008,17 @@ ${B.run ? '<p class="mut">도면마다 치수·BOM 글자를 읽느라 한 장�
     wRender();
     if (f && f.p && (f.ri == null || !f.ph || f.ph === 'done')) wView([f.p], 'pt'); /* 자동 검증 항목: 도면의 그 자리 */
   }
-  function bBack() { if (!B) return; const w = W; if (w && w.batchI != null) { const it = B.list[w.batchI]; if (it) { if (w.fixJ != null && it.flags[w.fixJ]) it.flags.splice(w.fixJ, 1); w.fixJ = null; it.acc = w.f.acc || it.acc; it.n = (w.built || []).length; it.placed = w.placed; } } P.ov('여러 장 한 번에 3D로', bHtml(), true); }
+  document.getElementById('isob').addEventListener('change', e => { const c = e.target.closest('[data-fk]'); if (!c || !B || B.run) return; const [i, js] = c.dataset.fk.split(':'), it = B.list[+i]; if (!it) return; js.split(',').forEach(j => { if (it.flags[+j]) it.flags[+j].done = c.checked; }); P.ov('여러 장 한 번에 3D로', bHtml(), true); });
+  /* 최종 3D 만들기: 모든 장을 마지막 답으로 다시 만들고(장끼리 이음 포함) 3D 화면으로 */
+  async function bFinal() {
+    if (!B || B.run) return; const L = B.list.filter(x => x.st === 'ok' && x.W); if (L.some(x => (x.flags || []).some(f => !f.done))) return;
+    const keep = P.ov, hid = $('wzhid') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'wzhid' })); hid.setAttribute('aria-hidden', 'true'); P.ov = (t, h) => { hid.innerHTML = h; };
+    let n = 0; try { for (const it of L) { W = it.W; try { await wBuild(); it.n = (W.built || []).length; it.placed = W.placed; n += it.n; } catch (e) { } } } finally { P.ov = keep; hid.innerHTML = ''; W = null; }
+    B.final = Date.now(); P.lg && P.lg('최종 3D 만들기 — 도면 ' + L.length + '장, 부품 ' + n + '개');
+    P.ov('여러 장 한 번에 3D로', bHtml(), true);
+    setTimeout(() => { $('iso').hidden = true; P.focus(P.getObjs().filter(o => B.list.some(it => o.src === 'iso:' + it.id)).map(o => o.id)); }, 900);
+  }
+  function bBack() { if (!B) return; const w = W; if (w && w.batchI != null) { const it = B.list[w.batchI]; if (it) { if (w.fixJ != null && it.flags[w.fixJ]) it.flags[w.fixJ].done = true; w.fixJ = null; it.vf = w.vf ? w.vf.score : it.vf; it.acc = w.f.acc || it.acc; it.n = (w.built || []).length; it.placed = w.placed; } } P.ov('여러 장 한 번에 3D로', bHtml(), true); }
   async function accReport() {
     const fs = (await P.fAll()).filter(f => f.acc && (!f.job || f.job === P.curJob())).sort((a, b) => natCmp(a.name, b.name));
     const T = { ok: 0, diff: 0, extra: 0, pk: 0, pn: 0, e: 0, en: 0, l: { ocr: 0, fit: 0, user: 0, est: 0, n: 0 } };
@@ -2019,6 +2047,8 @@ ${fs.length ? `<div class="bt-sum"><div><b>${fs.length}</b><span>도면</span></
     if (k === 'stop' && B) { B.stop = true; b.textContent = '멈추는 중…'; return; }
     if (k === 'open') { if (B && B.run) return; bOpen(+x); return; }
     if (k === 'retry') { batchRetry(+x); return; }
+    if (k === 'alldone') { const it = B && B.list[+x]; if (it) (it.flags || []).forEach(f => f.done = true); P.ov('여러 장 한 번에 3D로', bHtml(), true); return; }
+    if (k === 'final') { bFinal(); return; }
     if (k === 'retryall') { batchRetry(null); return; }
     if (k === 'fix') { if (B && B.run) return; bOpen(+x, +y); return; }
     if (k === 'acc') { accReport(); return; }
@@ -2031,7 +2061,7 @@ ${fs.length ? `<div class="bt-sum"><div><b>${fs.length}</b><span>도면</span></
 .bt{max-width:1150px;margin:0 auto}.bt-lead{color:#334155;line-height:1.55;margin:0 0 14px}
 #iso .btt{width:100%;max-width:none;border-collapse:collapse;font-size:14px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin-top:0;border-collapse:separate;border-spacing:0}#iso .btt th{border:0;background:#f8fafc;color:#475569;font-weight:600;text-align:left;padding:9px 10px;border-bottom:1px solid #e2e8f0;white-space:nowrap}#iso .btt td{padding:9px 10px;border:0;border-top:1px solid #f1f5f9;vertical-align:top}#iso .btt th.num,#iso .btt td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}#iso .btt td.nw{white-space:nowrap;text-align:right}#iso .btt tr.on td{background:#f0fdfa}
 .bt-n{font-weight:600;color:#0f172a;word-break:break-all}.bt-err{color:#b91c1c;font-size:13px;margin-top:2px}#iso .btt .bad{color:#b91c1c}
-#iso .vf{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin:12px 0}#iso .vf-hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}#iso .vf-sc{font-size:22px;font-weight:700}#iso .vf-sc.ok{color:#15803d}#iso .vf-sc.mid{color:#b45309}#iso .vf-sc.low{color:#b91c1c}#iso .vf ul{margin:0;padding:0;list-style:none}#iso .vf li{padding:6px 0 6px 10px;border-top:1px solid #f1f5f9;font-size:14px;line-height:1.5;border-left:3px solid #cbd5e1;margin:2px 0}#iso .vf-bad{border-left-color:#dc2626!important}#iso .vf-left{border-left-color:#ea580c!important}#iso .vf-good{margin:4px 0;color:#15803d}#iso #vfcv{width:100%;border:1px solid #e2e8f0;border-radius:6px;margin-top:8px}#iso .rv{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin:12px 0}.rv.ok{border-color:#bbf7d0;background:#f0fdf4;color:#166534}.rv-hd{display:flex;gap:8px;align-items:center;margin-bottom:6px}.rv-hd b{font-size:15px;margin-right:4px}.rv ul{margin:0;padding:0;list-style:none}.rv li{padding:6px 0 6px 10px;border-top:1px solid #f1f5f9;font-size:14px;line-height:1.5;border-left:3px solid #cbd5e1;margin:2px 0}.rv li.rv-err{border-left-color:#dc2626}.rv li.rv-warn{border-left-color:#d97706}.rv-c{display:inline-block;min-width:64px;font-size:12px;color:#64748b;margin-right:6px}.vf .lnk,.rv .lnk{background:none;border:0;padding:0;color:#0f766e;font-weight:600;text-decoration:underline;cursor:pointer;min-width:0}
+#iso .bt-fx li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}#iso .bt-fx li.dn .fw{text-decoration:line-through;color:#94a3b8}#iso .bt-fx .fk{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;color:#475569;white-space:nowrap;cursor:pointer}#iso .bt-fx .lnk.ok{color:#15803d}#iso .bt-fa{margin:4px 0 2px 2px}#iso .bt-ok{color:#15803d;font-weight:600;margin:10px 0}#iso .bt-sum small{font-size:13px;color:#64748b;font-weight:500}#iso .vf{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin:12px 0}#iso .vf-hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}#iso .vf-sc{font-size:22px;font-weight:700}#iso .vf-sc.ok{color:#15803d}#iso .vf-sc.mid{color:#b45309}#iso .vf-sc.low{color:#b91c1c}#iso .vf ul{margin:0;padding:0;list-style:none}#iso .vf li{padding:6px 0 6px 10px;border-top:1px solid #f1f5f9;font-size:14px;line-height:1.5;border-left:3px solid #cbd5e1;margin:2px 0}#iso .vf-bad{border-left-color:#dc2626!important}#iso .vf-left{border-left-color:#ea580c!important}#iso .vf-good{margin:4px 0;color:#15803d}#iso #vfcv{width:100%;border:1px solid #e2e8f0;border-radius:6px;margin-top:8px}#iso .rv{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin:12px 0}.rv.ok{border-color:#bbf7d0;background:#f0fdf4;color:#166534}.rv-hd{display:flex;gap:8px;align-items:center;margin-bottom:6px}.rv-hd b{font-size:15px;margin-right:4px}.rv ul{margin:0;padding:0;list-style:none}.rv li{padding:6px 0 6px 10px;border-top:1px solid #f1f5f9;font-size:14px;line-height:1.5;border-left:3px solid #cbd5e1;margin:2px 0}.rv li.rv-err{border-left-color:#dc2626}.rv li.rv-warn{border-left-color:#d97706}.rv-c{display:inline-block;min-width:64px;font-size:12px;color:#64748b;margin-right:6px}.vf .lnk,.rv .lnk{background:none;border:0;padding:0;color:#0f766e;font-weight:600;text-decoration:underline;cursor:pointer;min-width:0}
 #iso .bt-fl td{border-top:0!important;padding-top:0!important;background:#fffbeb}#iso .bt-fl ul{margin:0;padding:4px 0 8px 16px;font-size:13px;color:#78350f;line-height:1.7}#iso .bt-fl .lnk{background:none;border:0;padding:0;color:#0f766e;font-weight:600;text-decoration:underline;cursor:pointer;font-size:13px;min-width:0}
 .bdg{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#475569;white-space:nowrap}.bdg.ok{background:#dcfce7;color:#166534}.bdg.warn{background:#fef3c7;color:#92400e}.bdg.bad{background:#fee2e2;color:#991b1b}.bdg.run{background:#ccfbf1;color:#115e59}
 .bt-hd{display:flex;align-items:center;gap:12px;margin:0 0 12px}.bt-hd .wzbar{flex:1;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden}.bt-hd .wzbar i{display:block;height:100%;background:#0f766e;transition:width .4s}

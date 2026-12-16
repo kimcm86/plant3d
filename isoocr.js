@@ -218,6 +218,7 @@
   function catOf(code, desc) {
     const c = (code || '').toUpperCase().replace(/[^A-Z0-9/ ]/g, ''), d = (desc || '').toUpperCase();
     const has = re => re.test(c);
+    if (/OLET|O-LET/.test(c + ' ' + d) || /^(W|S|T|N|E|L)\.?O\.?L\.?(\b|$)/.test(c)) return 'OLET'; /* 웰돌렛·소콜렛·쓰레돌렛·니폴렛·엘보렛·래트롤렛 (다른 이름보다 먼저: ELBOLET→엘보, NIPOLET→니플로 읽지 않게) */
     if (has(/SW?AGE|SWG|^SWE/)) return 'SWAGE NIPPLE';
     if (has(/NIP/)) return 'NIPPLE';
     if (has(/BLIND|BLD/)) return 'BLIND FLANGE';
@@ -304,7 +305,8 @@
         const st = fixTxt(s1.t).toUpperCase().replace(/(\d)\s+(\d\/\d)/g, '$1-$2').replace(/[" ]/g, ''); // 1 1/2" → 1-1/2
         if (cat === 'STUD/BOLT') { const m = st.match(/^(\d)\/(\d)/) || st.match(/^(\d)/); size = m ? (m[2] ? m[1] / m[2] : +m[1]) : null; }
         else if (cat === 'REDUCER' || /X/.test(st)) { const m = st.match(/^(\d+(?:-\d\/\d|\/\d)?)X?(\d+(?:-\d\/\d|\/\d)?)/); if (m) { size = npsOf(m[1]); size2 = npsOf(m[2]); } }
-        rows.push({ code, cat, sizeTxt: s1.t, size, size2, qty: parseFloat(q1.t) || null, desc: descW, c: Math.min(s1.c, q1.c), rect: [x0, t, x1, b] });
+        const ok2 = cat === 'OLET' ? (u => /SOCK|^S\.?O\.?L|SW\b|3000#? ?SW/.test(u) ? 'sol' : /THR|THD|^T\.?O\.?L|NPT/.test(u) ? 'tol' : /NIP|^N\.?O\.?L/.test(u) ? 'nip' : /ELBO|^E\.?O\.?L/.test(u) ? 'elb' : /LATR|^L\.?O\.?L/.test(u) ? 'lat' : /SWEEP/.test(u) ? 'swp' : 'wol')((code + ' ' + descW).toUpperCase()) : null;
+        rows.push({ code, cat, olk: ok2, sizeTxt: s1.t, size, size2, qty: parseFloat(q1.t) || null, desc: descW, c: Math.min(s1.c, q1.c), rect: [x0, t, x1, b] });
       }
       if (rows.length) return { rows, rect: [x0, ys[0], x1, ys[ys.length - 1]] };
     }
