@@ -1907,11 +1907,11 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     const S0 = JSON.stringify({ R: w0.R, q: w0.q, excl: w0.excl, startAt: w0.startAt, startNear: w0.startNear, hist: w0.hist, sizeAns: w0.sizeAns || false, dropped: w0.dropped || null });
     say('질문에 자동으로 답하는 중…');
     let pk = null; try { pk = await pickBest(w0, S0, say); } catch (e) { pk = null; }
-    if (W !== w0) return { st: 'fail', why: '중간에 멈췄습니다' };
+    if (W !== w0) return { st: 'fail', why: '중간에 멈췄습니다 (만드는 동안 다른 도면을 열었거나 멈추기를 눌렀습니다)' };
     { const o = JSON.parse(S0); w0.R = o.R; w0.q = o.q; w0.excl = o.excl; w0.startAt = o.startAt; w0.startNear = o.startNear; w0.hist = o.hist.slice(); w0.sizeAns = o.sizeAns; w0.dropped = o.dropped; }
     const flags = await answerAll(w0, pk ? pk.ov : {}, null, say);
     w0.autoPick = pk && pk.ch.length ? pk.ch : null;
-    if (W !== w0) return { st: 'fail', why: '중간에 멈췄습니다' };
+    if (W !== w0) return { st: 'fail', why: '중간에 멈췄습니다 (만드는 동안 다른 도면을 열었거나 멈추기를 눌렀습니다)' };
     if (W.q.phase !== 'done') { W.q = { ri: 0, si: 0, phase: 'done' }; }
     say('3D 만드는 중…');
     await wBuild();
@@ -1936,12 +1936,23 @@ ${fs.length ? `<table class="btt"><thead><tr><th style="width:36px"><input type=
   async function batchRun(ids) {
     const all = await P.fAll();
     B = { list: ids.map(id => { const f = all.find(x => x.id === id); return { id, name: f ? f.name : id, st: 'wait' }; }), stop: false, run: true, t0: Date.now() };
+    await bRunItems(B.list);
+  }
+  /* 실패·건너뛴 도면만 다시 (성공한 도면은 그대로) */
+  async function batchRetry(idx) {
+    if (!B || B.run) return;
+    const L = (idx == null ? B.list.filter(x => x.st === 'fail' || x.st === 'skip') : [B.list[idx]]).filter(Boolean);
+    if (!L.length) return;
+    L.forEach(x => { Object.keys(x).forEach(k => { if (!['id', 'name'].includes(k)) delete x[k]; }); x.st = 'wait'; });
+    B.stop = false; B.run = true; await bRunItems(L);
+  }
+  async function bRunItems(items) {
     let hid = $('wzhid'); if (!hid) { hid = document.createElement('div'); hid.id = 'wzhid'; hid.setAttribute('aria-hidden', 'true'); document.body.appendChild(hid); }
     const ov0 = P.ov; P.ov = (t, h) => { hid.innerHTML = h; };
     const show = () => ov0('여러 장 한 번에 3D로', bHtml(), true);
     show();
     try {
-      for (const it of B.list) {
+      for (const it of items) {
         if (B.stop) { it.st = 'skip'; continue; }
         it.st = 'run'; it.msg = '도면 읽는 중…'; show();
         const say = m => { it.msg = m; const el = document.querySelector('[data-btmsg="' + it.id + '"]'); if (el) el.textContent = m; };
@@ -1961,12 +1972,12 @@ ${fs.length ? `<table class="btt"><thead><tr><th style="width:36px"><input type=
     const joinT = x => !x.placed ? '<span class="mut">—</span>' : x.placed.kind === 'join' ? '🔗 ' + E(x.placed.lab.replace(/\s*\(.*?\)\s*/, ' ')) : '📍 좌표';
     const row = (x, i) => `<tr class="${x.st === 'run' ? 'on' : ''}"><td class="num">${i + 1}</td><td><div class="bt-n">${E(x.name)}</div>${x.st === 'run' ? `<div class="mut" data-btmsg="${x.id}">${E(x.msg || '')}</div>` : x.st === 'fail' ? `<div class="bt-err">${E(x.why || '')}</div>` : ''}</td>
 <td>${x.st === 'ok' ? E(x.ln || '—') + (x.sht ? ` <span class="mut">${x.sht}/${x.of || '?'}</span>` : '') : ''}</td><td class="num">${x.st === 'ok' ? x.n : ''}</td><td>${x.st === 'ok' ? joinT(x) : ''}</td><td>${x.st === 'ok' && x.cls ? E(x.cls) : ''}</td><td>${stc(x)}</td>
-<td class="nw">${x.st === 'ok' ? `<button data-bt="open:${i}" class="ghost">${x.flags.length ? '확인하기' : '열기'}</button>` : ''}</td></tr>${x.st === 'ok' && x.flags.length ? `<tr class="bt-fl"><td></td><td colspan="7"><ul>${fGroup(x.flags).map(g => `<li>${g.js.map(j => `<button class="lnk" data-bt="fix:${i}:${j}">${E(x.flags[j].at)}</button>`).join(' ')} ${E(g.why)}</li>`).join('')}</ul></td></tr>` : ''}`;
+<td class="nw">${x.st === 'ok' ? `<button data-bt="open:${i}" class="ghost" ${B.run ? 'disabled title="모든 도면을 다 만든 뒤에 열 수 있습니다"' : ''}>${x.flags.length ? '확인하기' : '열기'}</button>` : (x.st === 'fail' || x.st === 'skip') && !B.run ? `<button data-bt="retry:${i}" class="ghost">↻ 다시 시도</button>` : ''}</td></tr>${x.st === 'ok' && x.flags.length ? `<tr class="bt-fl"><td></td><td colspan="7"><ul>${fGroup(x.flags).map(g => `<li>${g.js.map(j => `<button class="lnk" data-bt="fix:${i}:${j}">${E(x.flags[j].at)}</button>`).join(' ')} ${E(g.why)}</li>`).join('')}</ul></td></tr>` : ''}`;
     const head = B.run ? `<div class="bt-hd"><div class="wzbar"><i style="width:${prog}%"></i></div><span class="mut">${cur + 1} / ${L.length}</span><button data-bt="stop" class="ghost">${B.stop ? '멈추는 중…' : '멈추기'}</button></div>`
       : `<div class="bt-sum"><div><b>${done.length}</b><span>3D 완료</span></div><div><b>${L.filter(x => x.st === 'fail').length}</b><span>실패</span></div><div class="${nf2 ? 'w' : ''}"><b>${nf2}</b><span>확인 필요</span></div><div><b>${done.reduce((a, x) => a + x.n, 0)}</b><span>부품</span></div><div><b>${done.filter(x => x.placed).length}</b><span>이어 붙임</span></div></div>`;
     return `<div class="bt">${head}<table class="btt"><thead><tr><th class="num">#</th><th>도면</th><th>라인 번호</th><th class="num">부품</th><th>이음</th><th>클래스</th><th>상태</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table>
 ${B.run ? '<p class="mut">도면마다 치수·BOM 글자를 읽느라 한 장에 수십 초 걸립니다. 이 창을 닫지 마세요.</p>' : `<p class="mut">확인 필요 항목을 누르면 그 질문으로 바로 가고, 답하면 검토 화면으로 돌아옵니다. 검토 화면에서 "3D로 만들기"를 누르면 그 장만 다시 만듭니다.</p>
-<div class="row bt-ft"><button data-att="back">← 첨부 목록</button><span style="flex:1"></span><button data-bt="acc" class="ghost">📊 정확도 점검</button><button data-bt="see" class="pri">3D로 보기</button></div>`}</div>`;
+<div class="row bt-ft"><button data-att="back">← 첨부 목록</button><span style="flex:1"></span>${L.some(x => x.st === 'fail' || x.st === 'skip') ? `<button data-bt="retryall">↻ 실패한 도면 다시 시도 (${L.filter(x => x.st === 'fail' || x.st === 'skip').length})</button>` : ''}<button data-bt="acc" class="ghost">📊 정확도 점검</button><button data-bt="see" class="pri">3D로 보기</button></div>`}</div>`;
   }
   async function bOpen(i, j) {
     const it = B.list[i]; if (!it || !it.W) return;
@@ -2006,8 +2017,10 @@ ${fs.length ? `<div class="bt-sum"><div><b>${fs.length}</b><span>도면</span></
     const [k, x, y] = b.dataset.bt.split(':');
     if (k === 'go') { const ids = [...document.querySelectorAll('.btck:checked')].map(c => c.value); if (ids.length) batchRun(ids); return; }
     if (k === 'stop' && B) { B.stop = true; b.textContent = '멈추는 중…'; return; }
-    if (k === 'open') { bOpen(+x); return; }
-    if (k === 'fix') { bOpen(+x, +y); return; }
+    if (k === 'open') { if (B && B.run) return; bOpen(+x); return; }
+    if (k === 'retry') { batchRetry(+x); return; }
+    if (k === 'retryall') { batchRetry(null); return; }
+    if (k === 'fix') { if (B && B.run) return; bOpen(+x, +y); return; }
     if (k === 'acc') { accReport(); return; }
     if (k === 'res') { bBack(); return; }
     if (k === 'csv') { accCsv(); return; }
