@@ -902,8 +902,8 @@ RULES
       const pv = si > 0 ? r.steps[si - 1] : null, p0 = si === 0 ? r._p0 : pv && pv._p;
       const hf = (x, xi, side) => { if (!x || x.t !== 'valve') return 0; if (x.f2f && x.f2f.c >= 90) return x.f2f.v / 2 + vGas(r, xi, x);
         if (!faceDim(side === 'in' ? p0 : x._p, side === 'in' ? x._p : s._p, s.ocr, side)) return 0;
-        const L = stdVLen(r, xi, x); if (L) { const a = L / 2 + vGas(r, xi, x); s.faceAdd = (s.faceAdd || 0) + a; return a; } return 0; };
-      s.faceAdd = 0;
+        const L = stdVLen(r, xi, x); if (L) { const a = L / 2 + vGas(r, xi, x); s.faceAdd = (s.faceAdd || 0) + a; (s.faceStd = s.faceStd || []).push(side); return a; } return 0; };
+      s.faceAdd = 0; delete s.faceStd;
       s.d = Math.round((+s.ocr.v + hf(s, si, 'in') + hf(pv, si - 1, 'out')) * 10) / 10;
       s.okLen = true; s.auto = 'ocr'; delete s.est; delete s.conf;
     }));
@@ -1838,7 +1838,18 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   function accSave(w) { if (!w || !w.built || w.ocrRun) return; try { w.f.acc = accOf(w); P.fPut(w.f); } catch (e) { } }
   // 자동으로 답하기: 화면의 추천 답(테두리 버튼)을 고르고, 근거가 약한 답은 '확인 필요'로 적어 둠
   /* 해석 후보 비교: 3D를 화면에 올리지 않고 만들어 자동 검증 점수만 봄 */
+  /* 밸브 면까지 잰 치수(규격 밸브 길이 절반을 더한 것): 처음 읽을 때는 레듀서 뒤 크기를 아직 몰라 본관 크기로 더했을 수 있음 → 만들기 직전에 최종 크기로 다시 계산 */
+  function faceFix() {
+    W.R.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
+      if (!s.faceStd || !s.faceStd.length || s.auto !== 'ocr' || !s.ocr) return;
+      const pv = si > 0 ? r.steps[si - 1] : null; let add = 0;
+      s.faceStd.forEach(side => { const x = side === 'in' ? s : pv, xi = side === 'in' ? si : si - 1; if (!x || x.t !== 'valve') return; const L = stdVLen(r, xi, x); if (L) add += L / 2 + vGas(r, xi, x); });
+      const f2f = [[s, si, 'in'], [pv, si - 1, 'out']].reduce((a, [x, xi, sd]) => a + (x && x.t === 'valve' && x.f2f && x.f2f.c >= 90 && !s.faceStd.includes(sd) ? x.f2f.v / 2 + vGas(r, xi, x) : 0), 0);
+      const d = Math.round((+s.ocr.v + add + f2f) * 10) / 10; if (Math.abs(d - s.d) > 0.5 && Math.abs(d - s.d) < 400) { s.d = d; s.faceAdd = add; }
+    }));
+  }
   function prepBuild() {
+    faceFix();
     { const r0 = W.R.runs[0], bm = W.bom; if (r0) { delete r0.startBlind; if (r0.startFl && bm && bm.rows) { const z = npsAt(0, 0), eq = a => a != null && Math.abs(+a - z) < 0.01;
       const nb = bm.rows.filter(r => r.cat === 'BLIND FLANGE' && eq(r.size)).reduce((a, r) => a + (+r.qty || 0), 0);
       const ub = W.R.runs.reduce((n, r, i) => n + r.steps.filter((x, j) => x.t === 'end' && x.end === 'blind' && eq(npsAt(i, j))).length, 0);
@@ -1876,12 +1887,16 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     dec0.forEach(d => { if (d.ph !== 'len' || !d.why || !d.seg || !d.seg[0]) return; const vs = free.filter(n => segDist(n.p, d.seg[0], d.seg[1]) < 110).sort((x, y) => segDist(x.p, d.seg[0], d.seg[1]) - segDist(y.p, d.seg[0], d.seg[1])).slice(0, 3); if (vs.length) d.lenAlts = vs.map(n => 'lenv:' + n.v + '@' + n.p[0].toFixed(2) + ',' + n.p[1].toFixed(2)); });
     const cand = dec0.filter(d => d.lenAlts || (ALTPH[d.ph] && d.opts.filter(ALTPH[d.ph]).length > 1)).sort((x, y) => (y.why ? 1 : 0) - (x.why ? 1 : 0));
     const ch = []; let n = 0;
-    for (const d of cand) {
-      if (n >= 18 || (B && B.stop)) break;
+    /* 기호 종류를 바꾸는 답(플랜지 쌍 ↔ 밸브)은 그림 모양으로 이미 가려진 것이라 마지막에: 1차는 같은 무리 안(밸브 종류·크기·끝 처리 등), 2차에만 플랜지↔밸브 */
+    const cls = o => o === 'type:flange' ? 'F' : /^type:/.test(o) ? 'V' : o, swap = (d, o) => d.ph === 'type' && cls(o) !== cls(d.a);
+    for (const pass of [0, 1]) for (const d of cand) {
+      if (n >= 24 || (B && B.stop)) break;
+      if (pass === 1 && vfBad(best.v) === 0) break;
       let alts = d.lenAlts || d.opts.filter(ALTPH[d.ph]).filter(o => o !== d.a);
       if (/^(branch|rsize|vsize)$/.test(d.ph)) { const ix = d.opts.indexOf(d.a); alts = alts.filter(o => Math.abs(d.opts.indexOf(o) - ix) <= 2); }
+      alts = alts.filter(o => (pass === 1) === swap(d, o));
       for (const o of alts) {
-        if (n >= 18) break; n++; if (say) say('해석 후보 비교 중… (' + n + ')');
+        if (n >= 24) break; n++; if (say) say('해석 후보 비교 중… (' + n + ')');
         restore(); const ov = Object.assign({}, best.ov, { [d.key]: o }); await answerAll(w0, ov, null); if (W !== w0) return null;
         const v = trialVf(w0); (w0._pkLog = w0._pkLog || []).push(d.key + ' ' + o + ' → ' + vfBad(v) + (v ? ' [' + v.items.filter(i => i.lv !== 'ok').map(i => i.cat + ':' + i.msg.slice(0, 30)).join(' | ') + ']' : ''));
         if (v && vfBad(v) < vfBad(best.v)) { ch.push({ d, from: d.a, to: o, b4: vfBad(best.v), af: vfBad(v) }); best = { ov, v }; }
