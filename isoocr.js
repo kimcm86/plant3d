@@ -155,7 +155,31 @@
   }
 
   /* 경로 구간(이전 점 → 이 점)마다 가장 알맞은 치수를 하나씩 붙임 */
-  function assign(route, nums, arrows) {
+  /* 치수가 실제로 재는 구간: 숫자 옆 치수선의 양 끝 화살촉 → 그 끝에 닿은 치수보조선을 따라 배관까지 → 배관 위 두 점.
+     등각 도면은 보조선이 비스듬해(배관에 수직이 아님) 숫자 자리만 보고는 앞뒤 구간과 헷갈리기 쉬움 — 보조선을 따라가면 정확 */
+  function numSpan(n, u, arrows, segs, lines) {
+    const key = Math.round(((Math.atan2(u[1], u[0]) * 180 / Math.PI) % 180 + 180) % 180); n._sp = n._sp || {}; if (key in n._sp) return n._sp[key]; n._sp[key] = null;
+    if (!arrows || !segs) return null;
+    const hh = Math.max(6, 1.8 * (n.h || 4));
+    const tips = arrows.filter(t => { const dl = Math.hypot(t.dir[0], t.dir[1]) || 1; if (Math.abs((t.dir[0] * u[0] + t.dir[1] * u[1]) / dl) < 0.95) return false; const w = [t.tip[0] - n.p[0], t.tip[1] - n.p[1]]; return Math.abs(w[0] * u[1] - w[1] * u[0]) < hh && Math.abs(w[0] * u[0] + w[1] * u[1]) < 500; })
+      .map(t => ({ p: t.tip, s: (t.tip[0] - n.p[0]) * u[0] + (t.tip[1] - n.p[1]) * u[1] }));
+    const A = tips.filter(x => x.s < 0).sort((x, y) => y.s - x.s)[0], B = tips.filter(x => x.s > 0).sort((x, y) => x.s - y.s)[0]; if (!A || !B) return null;
+    const foot = tip => { let best = null;
+      segs.forEach(q => { if (q.isFill) return; const a = q[0], b = q[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 5) return; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; if (Math.abs(e[0] * u[0] + e[1] * u[1]) > 0.94) return; /* 치수선과 나란한 선은 보조선 아님 */
+        const w = [tip[0] - a[0], tip[1] - a[1]], tt = w[0] * e[0] + w[1] * e[1]; if (Math.abs(w[0] * e[1] - w[1] * e[0]) > 1.2 || tt < -3 || tt > L + 3) return;
+        /* 보조선은 화살촉에서 배관 쪽으로 뻗음 → 그 쪽(긴 쪽)으로만, 보조선 길이 + 배관과 띄운 틈(40pt)까지 */
+        const sg = L - tt > tt ? 1 : -1, reach = Math.max(L - tt, tt) + 40;
+        /* 보조선 연장이 배관(이 방향과 나란한 경로 선)과 만나는 곳 */
+        lines.forEach(([p0, p1]) => { const lL = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (lL < 2) return; const lu = [(p1[0] - p0[0]) / lL, (p1[1] - p0[1]) / lL]; if (Math.abs(lu[0] * u[0] + lu[1] * u[1]) < 0.985) return;
+          const den = e[0] * lu[1] - e[1] * lu[0]; if (Math.abs(den) < 0.2) return; const k = ((p0[0] - tip[0]) * lu[1] - (p0[1] - tip[1]) * lu[0]) / den, F = [tip[0] + e[0] * k, tip[1] + e[1] * k];
+          const ft = ((F[0] - p0[0]) * lu[0] + (F[1] - p0[1]) * lu[1]) / lL; if (ft < -0.15 || ft > 1.15 || k * sg < 0 || Math.abs(k) > reach) return;
+          if (!best || Math.abs(k) < Math.abs(best.k)) best = { k, F }; }); });
+      return best && best.F; };
+    const F1 = foot(A.p), F2 = foot(B.p); if (!F1 || !F2) return null;
+    return n._sp[key] = [F1, F2];
+  }
+  function assign(route, nums, arrows, segs) {
+    const lines = []; route.runs.forEach(r => { let a = r._p0; r.steps.forEach(st => { if (a && st._p) lines.push([a, st._p]); if (st._p) a = st._p; }); });
     const used = new Set(), cands = [], pre = new Set();
     /* 서포트에서 나뉜 연속 치수: 한 직선 구간 위에 서포트가 있고, 그 앞·뒤로 같은 방향·같은 줄의 치수가 하나씩 있으면 두 값을 더해 그 구간 길이로 */
     const adf = (x, y) => { let q = Math.abs(((x - y) % 180 + 180) % 180); return Math.min(q, 180 - q); };
@@ -181,13 +205,20 @@
         /* 글자 방향이 배관 방향과 같아야 함 — 단, 숫자를 늘 가로로 쓰는 도면(글자 방향 ≠ 치수선 방향)은 숫자 옆에 이 구간과 나란한 치수선 화살촉이 있으면 받아들임 */
         let unal = 0; if (da > 18) { const ok = arrows && arrows.some(a => { const al = Math.hypot(a.dir[0], a.dir[1]) || 1; if (Math.abs(a.dir[0] * u[0] + a.dir[1] * u[1]) < 0.9 * al) return false; const w = [a.tip[0] - n.p[0], a.tip[1] - n.p[1]]; return Math.abs(w[0] * u[1] - w[1] * u[0]) < 10 && Math.abs(w[0] * u[0] + w[1] * u[1]) < L * 0.8 + 30; }); if (!ok) return; unal = 14; da = 0; }
         const v = [n.p[0] - p0[0], n.p[1] - p0[1]], t = (v[0] * u[0] + v[1] * u[1]) / L, d = Math.abs(v[0] * u[1] - v[1] * u[0]);
-        if (t < -0.25 || t > 1.25 || d > 70) return;
+        if (t < -1.5 || t > 2.5 || d > 90) return;
+        /* 보조선을 따라 찾은 실제 측정 구간이 있으면 그것으로 점수 (양 끝이 이 구간 양 끝과 얼마나 맞나) — 등각 보조선은 비스듬해 숫자가 구간 밖으로 밀려 보일 수 있으므로 자리 범위 검사는 구간을 못 찾을 때만 */
+        const sp = numSpan(n, u, arrows, segs, lines);
+        let spanSc = null, gap = null, offSpan = 0; { if (sp) { const fs = sp.map(F => [((F[0] - p0[0]) * u[0] + (F[1] - p0[1]) * u[1]) / L, Math.abs((F[0] - p0[0]) * u[1] - (F[1] - p0[1]) * u[0])]);
+          if (fs.every(f => f[1] < 3)) { const lo = Math.min(fs[0][0], fs[1][0]), hi = Math.max(fs[0][0], fs[1][0]), pvS = si > 0 ? r.steps[si - 1] : null;
+            const vIn = pvS && pvS.t === 'valve' ? 22 : 0, vOut = s.t === 'valve' ? 22 : 0; /* 밸브 면까지 잰 치수 — 끝이 밸브 중심에서 기호 반쯤 떨어짐 */
+            gap = [lo * L, (1 - hi) * L]; spanSc = Math.max(0, Math.abs(lo) * L - vIn) + Math.max(0, Math.abs(1 - hi) * L - vOut); } else offSpan = 30; /* 이 숫자가 재는 구간은 다른 배관 위 */ } }
+        if (spanSc == null && (t < -0.25 || t > 1.25 || d > 70)) return;
         // 밸브 자리 바로 위의 숫자는 그 밸브의 면간(F-F) 치수일 가능성이 큼 → 앞뒤 구간 치수 후보에서 뒤로
         const pv = si > 0 ? r.steps[si - 1] : null, ffP = (s.t === "valve" && Math.abs(t - 1) * L < 25 ? 25 : 0) + (pv && pv.t === "valve" && Math.abs(t) * L < 25 ? 25 : 0);
         /* 치수선 화살촉이 숫자 옆(같은 방향 선 위)에 없으면 치수가 아닐 수 있음(라벨 글자를 숫자로 잘못 읽음 등) → 뒤로 */
         const noArr = arrows && arrows.length && !arrows.some(a => { const al = Math.hypot(a.dir[0], a.dir[1]) || 1; if (Math.abs(a.dir[0] * u[0] + a.dir[1] * u[1]) < 0.85 * al) return false; const w = [a.tip[0] - n.p[0], a.tip[1] - n.p[1]]; return Math.abs(w[0] * u[1] - w[1] * u[0]) < 10 && Math.abs(w[0] * u[0] + w[1] * u[1]) < L * 0.8 + 30; }) ? 30 : 0;
-        const sc = d + Math.abs(t - 0.5) * L * 0.35 + da * 0.4 - n.c * 0.05 + ffP + noArr + unal;
-        cands.push({ ri, si, ni, sc, off });
+        const sc = spanSc != null ? spanSc * 1.2 + d * 0.1 + da * 0.4 - n.c * 0.05 + unal + (spanSc > 25 ? 40 : 0) : d + Math.abs(t - 0.5) * L * 0.35 + da * 0.4 - n.c * 0.05 + ffP + noArr + unal + offSpan;
+        cands.push({ ri, si, ni, sc, off, gap });
       });
     }));
     cands.sort((a, b) => a.sc - b.sc);
@@ -198,7 +229,7 @@
       const n = nums[c.ni], s = route.runs[c.ri].steps[c.si];
       // 값이 다른 후보가 거의 비슷한 자리에 있으면 '헷갈림' 표시 → 사용자에게 확인
       const alt = cands.find(o => o.ri === c.ri && o.si === c.si && o.ni !== c.ni && nums[o.ni].v !== n.v && !used.has(o.ni));
-      s.ocr = { v: n.v, c: n.c, p: n.p, h: n.h, amb: !!(alt && alt.sc - c.sc < 8), off: !!c.off };
+      s.ocr = { v: n.v, c: n.c, p: n.p, h: n.h, amb: !!(alt && alt.sc - c.sc < 8), off: !!c.off }; if (c.gap) s.ocr.gap = c.gap; /* 측정 구간 끝이 경로 점에서 떨어진 거리(pt) [앞, 뒤] — 밸브 면까지 잰 치수 판단에 씀 */
     });
     // 밸브 면간 치수(F-F): 밸브 자리에 놓인, 아직 안 쓴 짧은 치수 → 앞뒤 치수는 밸브 '면'까지 잰 것
     route.runs.forEach(r => r.steps.forEach((s, si) => {

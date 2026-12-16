@@ -270,6 +270,9 @@
       const link = [];
       for (let i = 0; i + 1 < arr.length; i++) {
         const g0 = arr[i].s1, g1 = arr[i + 1].s0, g = g1 - g0;
+        /* 짧은 토막(14pt 미만)이 다른 방향 긴 선을 가운데로 가로지름 = 그 선 위의 플랜지 면 획 → 이 배관과 우연히 한 줄에 놓였을 뿐, 잇지 않음 */
+        const barX = q => q.len < 14 && longL.some(m => { if (m.ax === q.ax || m.dim || m.ext) return false; const c = [(q.a[0] + q.b[0]) / 2, (q.a[1] + q.b[1]) / 2]; return onSeg(m, c, 1.5); });
+        if (g > 2.5 && (barX(arr[i]) || barX(arr[i + 1]))) { link.push('no'); continue; }
         link.push(g >= 22 ? 'no' : g <= 2.5 ? 'weld' : symGap(arr[i], g0, g1) ? 'sym' : dotIn(arr[i], g0, g1) ? 'weld' : crossGap(arr[i], g0, g1) ? 'no' : passGap(arr[i], g0, g1) ? 'pass' : 'empty');
       }
       // 2) 빈 틈으로 3조각 이상 이어지는 줄 = 점선/일점쇄선(기존 배관·중심선) → 배관 후보에서 뺌
@@ -289,7 +292,7 @@
     (pg.arcs || []).forEach(c => {
       if (TH && !(c.w >= TH)) return; const ch = dist(c[0], c[1]); if (ch < 2 || ch > 80) return;
       /* 원호 끝이 배관 끝에 붙거나, 배관 연장선 위 조금 앞(원호 시작 전 짧은 직선 토막)에 있음 */
-      const endAt = p => { let best = null; bridged.forEach(l => { if (TH && !((l.tcov || 0) > 0.3 * l.len)) return; const sp = p[0] * l.u[0] + p[1] * l.u[1], o = Math.abs(p[0] * l.n[0] + p[1] * l.n[1] - l.off);
+      const endAt = p => { let best = null; bridged.forEach(l => { if (TH && !((l.tcov || 0) > 0.3 * l.len)) return; if (l.len < 15) return; /* 짧은 획(플랜지 면 등)은 벤드로 잇는 배관이 아님 */ const sp = p[0] * l.u[0] + p[1] * l.u[1], o = Math.abs(p[0] * l.n[0] + p[1] * l.n[1] - l.off);
         [['s0', l.a, l.s0 - sp], ['s1', l.b, sp - l.s1]].forEach(([k, e, ahead]) => { const d = dist(e, p); if ((d < 1.6 || (o < 1.5 && ahead > -1 && ahead < 14)) && (!best || d < best.d)) best = { l, k, d }; }); }); return best; };
       const A = endAt(c[0]), B = endAt(c[1]); if (!A || !B || A.l === B.l || A.l.ax === B.l.ax) return;
       const xi = isect(A.l, B.l); if (!xi || dist(xi.X, c[0]) > ch * 1.2 || dist(xi.X, c[1]) > ch * 1.2) return;
@@ -610,10 +613,11 @@
           const s0 = p[0] * l.u[0] + p[1] * l.u[1], o = p[0] * l.n[0] + p[1] * l.n[1]; if (Math.abs(o - l.off) > 1.5) return;
           const ext = s0 > l.s1 ? s0 - l.s1 : s0 < l.s0 ? l.s0 - s0 : -1; if (ext <= 0 || ext > 40) return;
           if (!best || ext < best.ext) best = { d: Math.abs(o - l.off), ext, p: [l.u[0] * s0 + l.n[0] * l.off, l.u[1] * s0 + l.n[1] * l.off], l, s0 }; });
-        if (best && best.ext) { const l = best.l, sOld = best.s0 > l.s1 ? l.s1 : l.s0;
+        /* 늘이기는 경사 배관으로 확정된 뒤에만 (후보 검사 중에 늘이면 경사가 아닌 경우에도 배관이 엉뚱하게 늘어남) */
+        if (best && best.ext) best.apply = () => { const l = best.l, sOld = best.s0 > l.s1 ? l.s1 : l.s0;
           const fe = ticks(segs, l.u, l.n, l.off, Math.min(sOld, best.s0) + 1, Math.max(sOld, best.s0) - 3, an0 => !l.ax || angDiff(an0, deg(l.u[0], l.u[1])) > 10);
           if (best.s0 > l.s1) l.s1 = best.s0; else l.s0 = best.s0; l.a = P0(l, l.s0); l.b = P0(l, l.s1); l.len = l.s1 - l.s0;
-          l.feats = (l.feats || []).concat(fe).sort((x, y) => x.s - y.s); }
+          l.feats = (l.feats || []).concat(fe).sort((x, y) => x.s - y.s); };
         return best; };
       const ea = snap(a), eb = snap(b); const dd = DBG.find(x => x.i === i); if (dd) dd.snap = [!!ea, !!eb, ea && eb && ea.l === eb.l];
       if (!ea || !eb || ea.l === eb.l) return;
@@ -621,6 +625,7 @@
       const u = [(B2[0] - A2[0]) / L, (B2[1] - A2[1]) / L], n = [-u[1], u[0]], off = A2[0] * n[0] + A2[1] * n[1];
       const roll = rollPlane(segs, A2, B2, null, pipes); if (!roll) return;
       if (!(roll.hatch >= 4 || (L >= 40 && (roll.hatch >= 2 || roll.lc >= 0.5)))) return; // 빗금도 없고 짧으면 기호 획(체크 밸브 사선 등)
+      ea.apply && ea.apply(); eb.apply && eb.apply();
       if (roll.sure) { legClean(pipes, A2, roll.C); legClean(pipes, B2, roll.C); triClean(pipes, A2, B2, roll.C); }
       const s0k = A2[0] * u[0] + A2[1] * u[1], s1k = B2[0] * u[0] + B2[1] * u[1];
       const feats = ticks(segs, u, n, off, s0k + 5, s1k - 5, an0 => isoA(an0));
@@ -687,9 +692,14 @@
   }
   function toRoute(A, mmpt, opt) {
     opt = opt || {};
-    const r0 = toRoute0(A, mmpt, opt); if (r0) r0._sups = A.sups || []; if (!r0 || opt.startAt || opt.startNear) return r0;
+    let r0 = toRoute0(A, mmpt, opt);
+    /* 우연히 닿음으로 본 곳을 떼었더니 경로가 끊겨(이어 읽은 배관 길이가 줄어) 버리면 진짜 연결이었던 것 → 떼지 않음. 우연히 닿은 선은 다른 곳으로 이미 이어져 있어 떼어도 끊기지 않음 */
+    if (r0 && r0._ghost && !opt.noGhost) { const cov = r => r.runs.reduce((a, x) => { let p = x._p0, t = 0; x.steps.forEach(st => { if (p && st._p) t += dist(p, st._p); if (st._p) p = st._p; }); return a + t; }, 0);
+      const rn = toRoute0(A, mmpt, Object.assign({}, opt, { noGhost: true })); if (rn && cov(r0) < 0.97 * cov(rn)) { opt = Object.assign({}, opt, { noGhost: true }); r0 = rn; } }
+    if (r0) r0._sups = A.sups || []; if (!r0 || opt.startAt || opt.startNear) return r0;
     // 점수: 커지는 레듀서 ×10 + 시작 끝의 캡 표시(시작 끝은 캡을 나타낼 수 없음)
-    const nExp = r => r.runs.reduce((n, x) => n + x.steps.filter(s => s.exp).length, 0) * 10 + (r.runs[0] && (A.caps || []).some(c => dist(c, r.runs[0]._p0) < 6) ? 1 : 0);
+    /* + 가지 끝에서 시작해 티로 들어감(tee_in) ×3 — 가지 끝에서 시작하면 첫 구간이 본관 크기로 잡혀 가지 크기·끝 플랜지 크기가 틀어지기 쉬움 → 본관 끝에서 시작하는 쪽 우선 */
+    const nExp = r => r.runs.reduce((n, x) => n + x.steps.filter(s => s.exp).length * 10 + x.steps.filter(s => s.t === 'tee_in').length * 3, 0) + (r.runs[0] && (A.caps || []).some(c => dist(c, r.runs[0]._p0) < 6) ? 1 : 0);
     const nSt = r => r.runs.reduce((n, x) => n + x.steps.length, 0);
     let best = r0, bn = nExp(r0);
     for (let k = 1; k < Math.min(8, r0.nStarts || 8) && bn > 0; k++) { const r = toRoute0(A, mmpt, Object.assign({}, opt, { startAt: k })); if (!r) continue; const n = nExp(r); if (n < bn && nSt(r) >= nSt(r0)) { best = r; bn = n; best._startAt = k; } }
@@ -711,16 +721,25 @@
       if (xi.sl < l.s0 && xi.sl > l.s0 - 8) l.s0 = xi.sl; if (xi.sl > l.s1 && xi.sl < l.s1 + 8) l.s1 = xi.sl;
     }));
     pipes.forEach(l => { l.a = P(l, l.s0); l.b = P(l, l.s1); });
+    /* 그림상 우연히 닿음: 용접점을 찍는 도면에서 다른 티 자리에는 다 용접점이 있는데 이 닿는 곳 둘레(12pt)에만 없으면 → 연결(티)이 아니라 선 끝이 다른 배관 위에 겹쳐 보이는 것
+       (등각 투영에서 앞뒤로 떨어진 배관 끝이 다른 배관 선 위에 놓이는 경우). 도면 전체가 용접점을 쓸 때만 (용접점 있는 티 자리 3곳 이상, 없는 곳의 2배 이상) */
+    const DOTS = A.dots || [], dotNear = (p, r) => DOTS.some(d => dist(d, p) < r), tj = [];
+    pipes.forEach(l => pipes.forEach(m => { if (m === l) return; [m.a, m.b].forEach(e => { const s = e[0] * l.u[0] + e[1] * l.u[1], o = e[0] * l.n[0] + e[1] * l.n[1]; if (Math.abs(o - l.off) < 1.0 && s > l.s0 + 3 && s < l.s1 - 3) tj.push({ e, dot: DOTS.some(d => dist(d, e) < 12 && Math.abs(d[0] * m.n[0] + d[1] * m.n[1] - m.off) > 1.5) }); }); })); /* 근거 = 본관 쪽 용접점 (가지 선 위의 점은 그 가지 끝 플랜지 등의 것일 수 있음) */
+    const nDot = tj.filter(j => j.dot).length, ghost = !opt.noGhost && nDot >= 3 && nDot >= 2 * (tj.length - nDot) ? tj.filter(j => !j.dot).map(j => j.e) : [];
+    const isGhost = e => ghost.some(g => dist(g, e) < 0.5);
     pipes.forEach(l => {
       const cuts = [l.s0, l.s1];
       pipes.forEach(m => {
         if (m === l) return;
-        [m.a, m.b].forEach(e => { const s = e[0] * l.u[0] + e[1] * l.u[1], o = e[0] * l.n[0] + e[1] * l.n[1]; if (Math.abs(o - l.off) < 1.0 && s > l.s0 + 3 && s < l.s1 - 3) cuts.push(s); });
+        [m.a, m.b].forEach(e => { if (isGhost(e)) return; const s = e[0] * l.u[0] + e[1] * l.u[1], o = e[0] * l.n[0] + e[1] * l.n[1]; if (Math.abs(o - l.off) < 1.0 && s > l.s0 + 3 && s < l.s1 - 3) cuts.push(s); });
         if (m.ax !== l.ax) { // 교차점
           const den = l.u[0] * m.u[1] - l.u[1] * m.u[0]; if (Math.abs(den) < 1e-6) return;
           const pl = P(l, 0), pm = P(m, 0), t = ((pm[0] - pl[0]) * m.u[1] - (pm[1] - pl[1]) * m.u[0]) / den, X = [pl[0] + l.u[0] * t, pl[1] + l.u[1] * t];
           const sl = X[0] * l.u[0] + X[1] * l.u[1], sm = X[0] * m.u[0] + X[1] * m.u[1];
-          const crossing = Math.min(sl - l.s0, l.s1 - sl) > 22 && Math.min(sm - m.s0, m.s1 - sm) > 22; // 그림상 교차(앞뒤로 지나감)
+          const ml = Math.min(sl - l.s0, l.s1 - sl), mm = Math.min(sm - m.s0, m.s1 - sm);
+          /* 그림상 교차(앞뒤로 지나감): 두 선 모두 교차점 너머로 22pt 넘게 이어지거나, 6pt 넘게 이어지면서 교차점에 용접점이 없음 (진짜 티는 가지 선이 본관 선에서 끝남) */
+          const crossing = (ml > 22 && mm > 22) || (ml > 6 && mm > 6 && !dotNear(X, 5));
+          if (!crossing && ghost.length && [[l, sl], [m, sm]].some(([q, sq]) => { const s0 = Math.abs(sq - q.s0) < Math.abs(sq - q.s1) ? q.s0 : q.s1; return Math.abs(sq - s0) < 2 && isGhost(P(q, s0)); })) return;
           if (!crossing && sl > l.s0 - 2 && sl < l.s1 + 2 && sm > m.s0 - 2 && sm < m.s1 + 2 && sl > l.s0 + 1 && sl < l.s1 - 1) cuts.push(sl);
         }
       });
@@ -811,7 +830,7 @@
       runs.push(run);
     }
     // 각 run 의 tee 분기 시작은 "only" 구간부터 — 큐 처리에서 첫 edge 선택 보정
-    return { line_no: '', title: '', nps: 4, cls: 150, notes: ['선 자동 추출 결과입니다. 거리는 도면상 길이로 어림한 값(노란 줄)이니 도면 치수로 바꿔 입력하세요. 꺾임·플랜지·밸브 위치와 종류, 빠진 티·레듀서도 확인해 주세요.'], runs: runs.filter(r => r.steps.length), auto: true, nStarts: cands.length, startIdx, cands: cands.map(n => n.p.slice()) };
+    return { line_no: '', title: '', nps: 4, cls: 150, notes: ['선 자동 추출 결과입니다. 거리는 도면상 길이로 어림한 값(노란 줄)이니 도면 치수로 바꿔 입력하세요. 꺾임·플랜지·밸브 위치와 종류, 빠진 티·레듀서도 확인해 주세요.'], runs: runs.filter(r => r.steps.length), auto: true, nStarts: cands.length, startIdx, cands: cands.map(n => n.p.slice()), _ghost: ghost.length };
   }
 
   async function extract(pdfjs, data) {

@@ -109,7 +109,7 @@ RULES
     const mk = (type, ex) => {
       const o = Object.assign({ id: id++, type, status: '미착수', note: '' }, JSON.parse(JSON.stringify(P.DEF[type])), { cls: +R.cls || 150 }, base, ex);
       if (ex.tag) o.tag = ex.tag; else { cnt[type] = (cnt[type] || 0) + 1; o.tag = P.T[type].p + '-' + String(cnt[type]).padStart(3, '0'); }
-      if (['elbow', 'tee', 'cap', 'coupling'].includes(type) && o.ce == null) o.ce = [.5, .75, 1, 1.5, 2].includes(+o.nps) ? (R.ce || 'sw') : 'bw'; // 2" 이하 이음 방식
+      if (['elbow', 'tee', 'cap', 'coupling'].includes(type) && o.ce == null) o.ce = [.5, .75, 1, 1.5, 2].includes(+o.nps) ? (R.ceBy && R.ceBy[+o.nps] || R.ce || 'sw') : 'bw'; // 2" 이하 이음 방식
       if (['valve', 'flange', 'tee', 'reducer', 'cap', 'coupling'].includes(type) && ex.len == null) o.len = P.dflen(o);
       if (o.pos) o.pos = R1(o.pos);
       if (src) o.src = src;
@@ -817,7 +817,7 @@ RULES
   }
   function fitHalf(kind, n, eang, x, r0, si0) {
     const R = W.R, cls = +R.cls || 150;
-    const ce = [.5, .75, 1, 1.5, 2].includes(+n) ? (R.ce || 'sw') : 'bw';
+    const ce = [.5, .75, 1, 1.5, 2].includes(+n) ? (R.ceBy && R.ceBy[+n] || R.ce || 'sw') : 'bw';
     if (kind === 'elbow') { const e = P.eg({ type: 'elbow', kind: 'lr90', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }); const a = +eang || 90; return Math.abs(a - 90) < 0.5 ? e.R : (Math.abs(a - 45) < 0.5 ? P.eg({ type: 'elbow', kind: 'lr45', nps: n, ce, axis: '+X', turn: '+Y', pos: [0, 0, 0] }).R : e.R) * Math.tan(a * Math.PI / 360); }
     if (kind === 'teeb') { /* 가지 라인의 시작 = 티 가지 끝: 레듀싱 티면 ASME B16.9 가지 M (런 크기 × 가지 크기) */
       let rn = null; R.runs.forEach((rr, rj) => rr.steps.forEach((st, sj) => { if (st.t === 'tee' && r0 && r0.start && st.id === r0.start.tee) rn = npsAt(rj, sj); }));
@@ -906,7 +906,8 @@ RULES
       // 면간 치수가 없어도, 치수선 끝(화살표)이 밸브 중심 앞에서 끝나면 밸브 면까지 잰 것 → 규격 밸브 길이(B16.10) 절반을 더함
       const pv = si > 0 ? r.steps[si - 1] : null, p0 = si === 0 ? r._p0 : pv && pv._p;
       const hf = (x, xi, side) => { if (!x || x.t !== 'valve') return 0; if (x.f2f && x.f2f.c >= 90) return x.f2f.v / 2 + vGas(r, xi, x);
-        if (!faceDim(side === 'in' ? p0 : x._p, side === 'in' ? x._p : s._p, s.ocr, side)) return 0;
+        const g = s.ocr.gap; /* 보조선을 따라 찾은 측정 구간이 있으면 그것으로: 밸브 쪽 끝이 밸브 중심에서 3pt 넘게 떨어짐 = 면까지 잰 치수 */
+        if (g ? !(g[side === 'in' ? 1 : 0] > 3) : !faceDim(side === 'in' ? p0 : x._p, side === 'in' ? x._p : s._p, s.ocr, side)) return 0;
         const L = stdVLen(r, xi, x); if (L) { const a = L / 2 + vGas(r, xi, x); s.faceAdd = (s.faceAdd || 0) + a; (s.faceStd = s.faceStd || []).push(side); return a; } return 0; };
       s.faceAdd = 0; delete s.faceStd;
       s.d = Math.round((+s.ocr.v + hf(s, si, 'in') + hf(pv, si - 1, 'out')) * 10) / 10;
@@ -939,7 +940,7 @@ RULES
         if (sb.length) nums = nums.filter(n => !sb.some(z => { const L = Math.hypot(z.b[0] - z.a[0], z.b[1] - z.a[1]) || 1, u = [(z.b[0] - z.a[0]) / L, (z.b[1] - z.a[1]) / L], v = [n.p[0] - z.a[0], n.p[1] - z.a[1]], t = v[0] * u[0] + v[1] * u[1], d = Math.abs(v[0] * u[1] - v[1] * u[0]); return t > -12 && t < L + 12 && d < 14; })); } catch (e) { }
       w0.nums = nums;
       if (W === w0) {
-        O.assign(W.R, nums, W.ext && W.ext._A && W.ext._A.arrows);
+        O.assign(W.R, nums, W.ext && W.ext._A && W.ext._A.arrows, W.ext._pg && W.ext._pg.segs);
         const typing = $('wzd') && $('wzd').value;
         if (W.q.phase !== 'size' && W.q.phase !== 'done') { W.q.phase = null; wFirstPhase(); if (live() && !typing) wRender(); }
       }
@@ -948,8 +949,10 @@ RULES
       /* BOM 플랜지 설명(WN/SW/SO…)으로 크기별 플랜지 종류 — 소켓이면 맞붙은 길이 자동 계산을 다시(니플이 들어가므로 묻거나 치수로) */
       try { if (w0.bom && !w0.R.fk) { const by = fkFromBom(w0.bom); if (Object.keys(by).length) { w0.R.fkBy = by; w0.R.runs.forEach(r => r.steps.forEach(st => { if (st.auto === 'fit') { st.okLen = false; delete st.auto; } })); if (W === w0) autoLen(); } } } catch (e) { }
       /* BOM의 엘보·티 설명에 BW/SW가 있으면 이음 방식으로 씀 (2" 이하 기본값 SW 대신) → 맞붙은 피팅 길이(ASME 자동) 다시 계산 */
-      try { if (w0.bom && !w0.R.ce) { const F = w0.bom.rows.filter(x => /ELBOW|TEE|CAP/i.test(x.cat || '')).map(x => (x.desc || '').toUpperCase()), bw = F.filter(d => /\bBW\b|BUTT/.test(d)).length, sw = F.filter(d => /\bSW\b|SOCKET|3000#|6000#|3000F|6000F/.test(d)).length;
-        if (bw !== sw) { w0.R.ce = bw > sw ? 'bw' : 'sw'; w0.R.ceBom = 1; w0.R.runs.forEach(r => r.steps.forEach(st => { if (st.auto === 'fit') { st.okLen = false; delete st.auto; } })); if (W === w0) autoLen(); } } } catch (e) { }
+      try { if (w0.bom && !w0.R.ce) { /* 2" 이하 줄만 셈 (큰 관은 늘 BW라 작은 관 이음 방식 판단에 끼면 안 됨) + 크기별로도 기록 */
+        const ROWS = w0.bom.rows.filter(x => /ELBOW|TEE|CAP/i.test(x.cat || '') && !(+x.size > 2)), isB = d => /\bBW\b|BUTT/.test(d), isS = d => /\bSW\b|SOCKET|3000#|6000#|3000F|6000F/.test(d), F = ROWS.map(x => (x.desc || '').toUpperCase()), bw = F.filter(isB).length, sw = F.filter(isS).length;
+        const by = {}; ROWS.forEach(x => { const d = (x.desc || '').toUpperCase(); if (+x.size && isB(d) !== isS(d)) by[+x.size] = isB(d) ? 'bw' : 'sw'; }); if (Object.keys(by).length) w0.R.ceBy = by;
+        if (bw !== sw || Object.keys(by).length) { if (bw !== sw) w0.R.ce = bw > sw ? 'bw' : 'sw'; w0.R.ceBom = 1; w0.R.runs.forEach(r => r.steps.forEach(st => { if (st.auto === 'fit') { st.okLen = false; delete st.auto; } })); if (W === w0) autoLen(); } } } catch (e) { }
       // 4) 아이소 방향 글자: 다른 장 표시(SEE DWG SHT 2/3)·좌표(E/N/EL) — 힌트로만 사용
       try { say('다른 장 표시·좌표 찾는 중…'); const iso = await O.readIsoText(segs, page, { vars: [[-30, -0.577], [30, 0.577], [-30, 0.577], [30, -0.577]], wl: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./()-+:=#" ' }); w0.isoTxt = iso; w0._szl = null; w0.see = O.seeSheets(iso); w0.coords = O.coordsOf(iso); } catch (e) { w0.see = []; w0.coords = []; }
       w0.ocrRun = false; O.setText && O.setText(null);
@@ -987,7 +990,7 @@ RULES
     nr.runs.forEach(r => r.steps.forEach(s => { if (s.t === 'valve') delete s.vt; }));
     ['nps', 'line_no', 'cls'].forEach(k => { if (old[k] != null && old[k] !== '') nr[k] = old[k]; });
     W.R = nr; W.q = { ri: 0, si: 0, phase: 'size' };
-    if (W.nums && window.P3DOCR) window.P3DOCR.assign(W.R, W.nums, W.ext && W.ext._A && W.ext._A.arrows);
+    if (W.nums && window.P3DOCR) window.P3DOCR.assign(W.R, W.nums, W.ext && W.ext._A && W.ext._A.arrows, W.ext._pg && W.ext._pg.segs);
     return true;
   }
   // 갈라진 배관(run)을 통째로 지우고, 그 갈래가 나온 티를 일반 배관으로 되돌림
@@ -1335,7 +1338,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
       const js = rollSteps(q.ri, q.si); if (js.length === 1 && s.rollLegs) { const x = W.R.runs[q.ri].steps[js[0]]; x.d = Math.round(Math.hypot(s.rollLegs[0], s.rollLegs[1]) * 10) / 10; x.okLen = true; x.auto = 'user'; delete x.est; delete x.conf; }
       wAdvance(); wRender(); return;
     }
-    if (k === 'size') { W.sizeAns = true; R.nps = +v; R.runs[0].nps = +v; const ln = $('wzln'), cl = $('wzcls'); if (ln) R.line_no = ln.value.trim(); if (cl) R.cls = +cl.value; const ce = $('wzce'); if (ce) R.ce = ce.value; wAdvance(); }
+    if (k === 'size') { W.sizeAns = true; R.nps = +v; R.runs[0].nps = +v; const ln = $('wzln'), cl = $('wzcls'); if (ln) R.line_no = ln.value.trim(); if (cl) R.cls = +cl.value; const ce = $('wzce'); if (ce) { if (R.ce && ce.value !== R.ce) delete R.ceBy; /* 사용자가 직접 바꾸면 BOM 크기별 판단보다 우선 */ R.ce = ce.value; } wAdvance(); }
     else if (k === 'type') {
       if (v === 'none') { (W.dropped = W.dropped || []).push({ at: (q.ri + 1) + '-' + (q.si + 1), z: npsAt(q.ri, q.si) }); const nx = r.steps[q.si + 1]; if (nx) { nx.d = (+nx.d || 0) + (+s.d || 0); nx.okLen = false; } r.steps.splice(q.si, 1); W.q.phase = null; wFirstPhase(); }
       else { if (v === 'flange') { s.t = 'flange'; delete s.vt; } else { s.t = 'valve'; s.vt = v; s.conn = 'flg'; } s.okType = true; wAdvance(); }
@@ -1590,11 +1593,13 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     if (w._szl) return w._szl;
     const out = [], re = /(\d{1,2}-\d\/\d|\d\/\d|\d{1,2}(?="))"?(?:X(\d{1,2}-\d\/\d|\d\/\d|\d{1,2}(?=")))?/g;
     const add = (t, p, c) => { const u = String(t).toUpperCase().replace(/[″”“]/g, '"').replace(/(\d)\s+(\d\/\d)/g, '$1-$2').replace(/\s+/g, ''); /* 1 1/2" → 1-1/2" */ if (/SHT|DWG|SEE|NO\.|REV|SCALE/.test(u)) return; let m; re.lastIndex = 0;
-      while ((m = re.exec(u))) { const a = szN(m[1]), b = m[2] ? szN(m[2]) : null; if (!QS.includes(a) || (b != null && !QS.includes(b))) continue; out.push({ a, b, p, t: m[0], c }); } };
+      while ((m = re.exec(u))) { if (/^-[A-Z]/.test(u.slice(m.index + m[0].length)) || /^\d[^"]*"$/.test(m[0]) && /^"?-[A-Z]/.test(u.slice(m.index + m[0].length - 1))) continue; /* 라인 번호(2"-P-1029-A1A)의 크기는 그 자리 배관 크기 표기가 아님 — 라인 번호는 가지 배관 위에 적히기도 함 */ const a = szN(m[1]), b = m[2] ? szN(m[2]) : null; if (!QS.includes(a) || (b != null && !QS.includes(b))) continue; out.push({ a, b, p, t: m[0], c }); } };
     (w.isoTxt || []).forEach(l => add(l.t, l.p, l.c));
     (w.words || []).forEach(x => add(x.t, [x.cx, x.cy], x.c));
-    if (!w.ocrRun) w._szl = out;
-    return out;
+    /* 같은 자리를 두 번 읽어 한쪽이 잘린 경우(1-1/2" 와 1/2") — 긴 쪽이 짧은 쪽을 품으면 짧은 쪽 버림 */
+    const keep = out.filter(L => !out.some(M => M !== L && M.t.length > L.t.length && M.t.endsWith(L.t) && M.t[M.t.length - L.t.length - 1] === '-' && Math.hypot(M.p[0] - L.p[0], M.p[1] - L.p[1]) < 16));
+    if (!w.ocrRun) w._szl = keep;
+    return keep;
   }
   // 도면 위 배관 구간들 (그림 좌표) — 크기 표기를 가장 가까운 구간에 붙임
   function segsOf(w) {
@@ -1621,7 +1626,11 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   function labelBranch(tid) {
     const ri = W.R.runs.findIndex(r => r.start && r.start.tee === tid); if (ri < 0) return null;
     const ls = labelsOnSegs(W).filter(l => l.ri === ri && l.b == null).sort((x, y) => x.si - y.si || x.d - y.d);
-    return ls.length ? ls[0].a : null;
+    if (ls.length) return ls[0].a;
+    /* 티 바로 옆(30pt 안)의 크기 표기가 본관보다 작으면 가지 크기 — 표기가 가지보다 본관 선에 조금 더 가깝게 놓여도 (본관 크기는 바뀌지 않았으므로) */
+    let T = null; W.R.runs.forEach((r, i) => r.steps.forEach((x, j) => { if (x.t === 'tee' && x.id === tid && x._p) T = { x, i, j }; })); if (!T) return null;
+    const cur = npsAt(T.i, T.j), near = sizeLabels(W).filter(l => l.b == null && l.p && +l.a < cur && Math.hypot(l.p[0] - T.x._p[0], l.p[1] - T.x._p[1]) < 30).sort((x, y) => Math.hypot(x.p[0] - T.x._p[0], x.p[1] - T.x._p[1]) - Math.hypot(y.p[0] - T.x._p[0], y.p[1] - T.x._p[1]));
+    return near.length ? near[0].a : null;
   }
   const RVL = { err: '오류', warn: '확인', info: '참고' };
   /* ---------- 자동 검증: 원본 도면의 요소를 3D 결과와 하나씩 짝지어 맞음/다름/남음으로 나눔 (ISO는 축척이 없으므로 그림 겹치기가 아니라 요소 짝짓기) ---------- */
