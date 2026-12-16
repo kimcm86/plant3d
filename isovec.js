@@ -15,7 +15,7 @@
   async function readPage(pdfjs, page) {
     const vp = page.getViewport({ scale: 1 }), H = vp.height;
     const ol = await page.getOperatorList(), O = pdfjs.OPS;
-    const segs = [], fills = [], arcs = [];
+    const segs = [], fills = [], arcs = [], rings = [];
     let pend = null, ctm = [1, 0, 0, 1, 0, 0], fillW = false, lw = 1; // fillW: 흰색 채움(가림막) — 윤곽선을 선으로 보지 않음, lw: 선 굵기
     const stack = [];
     const sc = () => Math.sqrt(Math.abs(ctm[0] * ctm[3] - ctm[1] * ctm[2])) || 1;
@@ -51,9 +51,12 @@
           const tri = uniq.length === 3 && Math.abs((uniq[1][0] - uniq[0][0]) * (uniq[2][1] - uniq[0][1]) - (uniq[2][0] - uniq[0][0]) * (uniq[1][1] - uniq[0][1])) > 0.8;
           const tiny = (w < 2.6 && h < 2.6) || (tri && Math.max(w, h) < 12);
           const strk = fn === O.fillStroke || fn === O.eoFillStroke || fn === O.closeFillStroke || fn === O.closeEOFillStroke;
-          if (!fillW || strk) pend.lines.forEach(l => { const q = [l[0], l[1]]; if (tiny && !(fillW && strk)) q.isFill = true; segs.push(q); }); }
+          const pid = ++pidC, cl = pend.closed || (pend.pts.length > 3 && Math.hypot(pend.pts[0][0] - pend.pts[pend.pts.length - 1][0], pend.pts[0][1] - pend.pts[pend.pts.length - 1][1]) < 0.05) ? pend.lines.length : 0;
+          if (strk && pend.curves >= 2 && w > 3 && w < 16 && h > 3 && h < 16) rings.push({ c: [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2], w, h }); /* 흰 채움 원(더미 레그 등) */
+          if (!fillW || strk) pend.lines.forEach(l => { const q = [l[0], l[1]]; if (tiny && !(fillW && strk)) q.isFill = true; q.pid = pid; if (cl) q.cl = cl; q.blk = !fillW; segs.push(q); }); }
     }
-    const T = (x, y) => [ctm[0] * x + ctm[2] * y + ctm[4], H - (ctm[1] * x + ctm[3] * y + ctm[5])];
+    const VT = vp.transform; /* 화면 방향 변환 (페이지 회전 /Rotate 90·180·270 포함, y 아래가 +) */
+    const T = (x, y) => { const X = ctm[0] * x + ctm[2] * y + ctm[4], Y = ctm[1] * x + ctm[3] * y + ctm[5]; return [VT[0] * X + VT[2] * Y + VT[4], VT[1] * X + VT[3] * Y + VT[5]]; };
     const mul = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3], m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
     for (let i = 0; i < ol.fnArray.length; i++) {
       const fn = ol.fnArray[i], a = ol.argsArray[i];
@@ -77,7 +80,8 @@
           else if (op === O.rectangle) { const x = args[k], y = args[k + 1], w = args[k + 2], h = args[k + 3]; const p = [T(x, y), T(x + w, y), T(x + w, y + h), T(x, y + h)]; for (let j = 0; j < 4; j++) sub.lines.push([p[j], p[(j + 1) % 4]]); sub.pts.push(...p); k += 4; }
         }
         endC(); pend = sub;
-      } else if (pend && (fn === O.stroke || fn === O.closeStroke)) { if (tb.length) flushT(); const w = lw * sc(), pid = ++pidC; { const P0 = pend.pts[0], P1 = pend.pts[pend.pts.length - 1]; if (P0 && P1 && pend.pts.length > 3 && Math.hypot(P0[0] - P1[0], P0[1] - P1[1]) < 0.05) pend.closed = true; } pend.lines.forEach(l => { l.w = w; l.pid = pid; if (pend.closed) l.cl = pend.lines.length; segs.push(l); }); if (fn === O.stroke && pend.arcs.length <= 2) pend.arcs.forEach(c => { c.w = w; arcs.push(c); });
+      } else if (pend && (fn === O.stroke || fn === O.closeStroke)) { if (tb.length) flushT(); const w = lw * sc(), pid = ++pidC; { const P0 = pend.pts[0], P1 = pend.pts[pend.pts.length - 1]; if (P0 && P1 && pend.pts.length > 3 && Math.hypot(P0[0] - P1[0], P0[1] - P1[1]) < 0.05) pend.closed = true; } pend.lines.forEach(l => { l.w = w; l.pid = pid; if (pend.closed) l.cl = pend.lines.length; segs.push(l); });         if (fn === O.stroke && pend.arcs.length <= 2) pend.arcs.forEach(c => { c.w = w; arcs.push(c); });
+        if (pend.closed && pend.curves >= 2) { const xs = pend.pts.map(p => p[0]), ys = pend.pts.map(p => p[1]), ww = Math.max(...xs) - Math.min(...xs), hh = Math.max(...ys) - Math.min(...ys); if (ww > 3 && ww < 16 && hh > 3 && hh < 16) rings.push({ c: [(Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2], w: ww, h: hh }); }
         /* 짧은 직선 여러 개로 그린 원호(벤드): 같은 방향으로 조금씩 꺾이는 짧은 선이 3개 이상, 합쳐 30° 이상 */
         if (fn === O.stroke && !pend.closed && pend.lines.length >= 3) { const Ls = pend.lines, an = q => Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]), td = (x, y) => { let d = y - x; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
           let i0 = -1, tot = 0, sg = 0; const close = i => { if (i0 >= 0 && i - i0 >= 3 && Math.abs(tot) > 0.5) { const c = [Ls[i0][0], Ls[i - 1][1]]; c.w = w; arcs.push(c); } i0 = -1; tot = 0; sg = 0; };
@@ -99,11 +103,63 @@
     // 같은 선이 두 번 그려진 것(채움 + 테두리를 따로 그리는 출력기) 하나만 남김
     const seen = new Set(), out = [];
     segs.forEach(q => { const [a1, b1] = q, k1 = a1.map(v => Math.round(v * 20)).join(',') + '|' + b1.map(v => Math.round(v * 20)).join(','), k2 = b1.map(v => Math.round(v * 20)).join(',') + '|' + a1.map(v => Math.round(v * 20)).join(','); if (seen.has(k1) || seen.has(k2)) return; seen.add(k1); out.push(q); });
-    return { W: vp.width, H, segs: out, fills, arcs };
+    return { W: vp.width, H, segs: out, fills, arcs, rings };
   }
 
   const isect = (l, m) => { const den = l.u[0] * m.u[1] - l.u[1] * m.u[0]; if (Math.abs(den) < 1e-6) return null; const pl = [l.n[0] * l.off, l.n[1] * l.off], pm = [m.n[0] * m.off, m.n[1] * m.off]; const t = ((pm[0] - pl[0]) * m.u[1] - (pm[1] - pl[1]) * m.u[0]) / den; const X = [pl[0] + l.u[0] * t, pl[1] + l.u[1] * t]; return { X, sl: X[0] * l.u[0] + X[1] * l.u[1], sm: X[0] * m.u[0] + X[1] * m.u[1] }; };
   /* 2) 분석 */
+  /* 서포트 기호 찾기 — 배관 선에 붙은 작은 기호:
+     ① 배관을 감싸는 작은 고리(원·타원, 짧은 선 여러 개로 그린 것 포함) — 현장 도면의 ⊕, 더미 레그 원
+     ② 배관 한쪽에 붙은 닫힌 삼각형(슈·가이드·U볼트)  ③ 배관을 가로지르는 ✕(앵커, 끝 막대 없음)
+     ④ 배관에서 한쪽으로 뻗은 짧은 줄기 + 끝 막대(행거·T포스트·트러니언·더미)
+     밸브(⋈)·플랜지(‖)·용접점은 여기서 빼고(양쪽 대칭·막대), 배관 끝(꺾임·티) 바로 위도 뺀다 */
+  function findSups(pg, pipes, P, vp) {
+    const out = [], segs = pg.segs, add = (l, s, k, how) => { if (s < l.s0 + 3 || s > l.s1 - 3) return; const p = P(l, s); if (out.some(o => dist(o.p, p) < 7) || (vp || []).some(v => dist(v, p) < 11)) return; /* 밸브 핸들(T)·밸브 몸통 자리는 서포트 아님 */ out.push({ p, k, how, ax: l.ax }); };
+    const prj = (l, p) => [p[0] * l.u[0] + p[1] * l.u[1], p[0] * l.n[0] + p[1] * l.n[1] - l.off];
+    const nearNode = (l, p) => pipes.some(m => m !== l && ([m.a, m.b].some(e => dist(e, p) < 5)));
+    pipes.forEach(l => {
+      const lang = LINES.find(x => x[0] === l.ax)[1];
+      const loc = segs.map(q => { const a = prj(l, q[0]), b = prj(l, q[1]); return { q, a, b, len: dist(q[0], q[1]), ang: deg(q[1][0] - q[0][0], q[1][1] - q[0][1]) }; })
+        .filter(z => Math.min(Math.abs(z.a[1]), Math.abs(z.b[1])) < 26 && Math.max(z.a[0], z.b[0]) > l.s0 - 2 && Math.min(z.a[0], z.b[0]) < l.s1 + 2);
+      /* ① 고리 */
+      (pg.rings || []).forEach(r => { const [s, o] = prj(l, r.c); if (Math.abs(o) < 1.5 && s > l.s0 && s < l.s1 && Math.max(r.w, r.h) >= 5) add(l, s, 'ring', 'ring'); });
+      const sh = loc.filter(z => z.len < 4 && Math.max(Math.abs(z.a[1]), Math.abs(z.b[1])) < 9).sort((x, y) => Math.min(x.a[0], x.b[0]) - Math.min(y.a[0], y.b[0]));
+      const cl = []; sh.forEach(z => { const s0 = Math.min(z.a[0], z.b[0]), s1 = Math.max(z.a[0], z.b[0]), c = cl[cl.length - 1]; if (c && s0 < c.e + 2.5) { c.e = Math.max(c.e, s1); c.z.push(z); } else cl.push({ b: s0, e: s1, z: [z] }); });
+      cl.forEach(c => { if (c.z.length < 6) return; const os = [].concat(...c.z.map(z => [z.a[1], z.b[1]])), ext = c.e - c.b, oMin = Math.min(...os), oMax = Math.max(...os), tot = c.z.reduce((a, z) => a + z.len, 0);
+        const angs = new Set(c.z.map(z => Math.round(z.ang / 30) % 6));
+        if (ext >= 4 && ext <= 16 && oMin < -2 && oMax > 2 && Math.abs(oMin + oMax) < 2.5 && angs.size >= 3 && tot > 1.15 * (ext + oMax - oMin)) add(l, (c.b + c.e) / 2, 'ring', 'ring'); });
+      /* ② 한쪽 닫힌 삼각형 */
+      const by = new Map(); loc.forEach(z => { if (z.q.cl >= 3 && z.q.cl <= 4 && z.q.pid) (by.get(z.q.pid) || by.set(z.q.pid, []).get(z.q.pid)).push(z); });
+      by.forEach(zs => { const os = [].concat(...zs.map(z => [z.a[1], z.b[1]])), ss = [].concat(...zs.map(z => [z.a[0], z.b[0]])), mx = Math.max(...os.map(Math.abs));
+        if (Math.min(...os.map(Math.abs)) > 3.5 || mx < 6 || mx > 20) return; if (Math.max(...zs.map(z => z.len)) < 0 || zs.filter(z => z.len >= 7).length < 3) return; /* 가는 화살촉(지시선 끝)은 아님: 세 변 모두 7 이상 */ if (!(os.every(o => o > -1.5) || os.every(o => o < 1.5))) return;
+        const ext = Math.max(...ss) - Math.min(...ss); if (ext < 4 || ext > 20) return;
+        const s = (Math.max(...ss) + Math.min(...ss)) / 2, sg = Math.sign(os.reduce((a, o) => a + o, 0));
+        const blk = zs.some(z => z.q.blk) && (pg.fills || []).some(f => { const c = prj(l, [(f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2]); return Math.abs(c[0] - s) < 4 && c[1] * sg > 2; });
+        const V = []; zs.forEach(z => [z.q[0], z.q[1]].forEach(p => { if (!V.some(v => dist(v, p) < 0.5)) V.push(p); })); const apex = V.slice().sort((a, b) => Math.abs(prj(l, a)[1]) - Math.abs(prj(l, b)[1]))[0], rest = V.filter(v => v !== apex);
+        const bm = rest.length >= 2 ? [(rest[0][0] + rest[1][0]) / 2, (rest[0][1] + rest[1][1]) / 2] : apex, aL = dist(bm, apex) || 1, ad = [(bm[0] - apex[0]) / aL, (bm[1] - apex[1]) / aL], aAng = deg(ad[0], ad[1]);
+        const side2 = loc.filter(z => z.len > 6 && z.len < 14 && angDiff(z.ang, aAng) < 8 && (() => { const m = [(z.q[0][0] + z.q[1][0]) / 2 - apex[0], (z.q[0][1] + z.q[1][1]) / 2 - apex[1]], pd = Math.abs(m[0] * ad[1] - m[1] * ad[0]); return pd > 6 && pd < 12; })()).length >= 2; /* 가이드: 삼각형 축과 나란한 옆 막대 둘 */
+        const top = loc.some(z => z.len > 7 && z.len < 14 && Math.abs((z.a[0] + z.b[0]) / 2 - s) < 2 && (z.a[1] + z.b[1]) / 2 * sg < -3 && (z.a[1] + z.b[1]) / 2 * sg > -9);
+        add(l, s, side2 ? 'guide' : (blk || top) ? 'ubolt' : 'shoe', 'tri'); });
+      /* ③ ✕ (앵커): 배관 위 한 점에서 엇갈리는 비스듬한 두 선, 둘 다 배관을 꿰뚫고(양 끝이 배관에서 떨어짐), 끝 막대 없음 */
+      const xs = loc.filter(z => z.len > 9 && z.len < 26 && z.a[1] * z.b[1] < 0 && Math.min(Math.abs(z.a[1]), Math.abs(z.b[1])) > 1.2 && angDiff(z.ang, lang) > 10 && LINES.every(x => angDiff(z.ang, x[1]) > 6));
+      xs.forEach((z, i) => xs.slice(i + 1).forEach(w => { const sz = z.a[0] + (z.b[0] - z.a[0]) * z.a[1] / (z.a[1] - z.b[1]), sw = w.a[0] + (w.b[0] - w.a[0]) * w.a[1] / (w.a[1] - w.b[1]);
+        if (Math.abs(sz - sw) > 1.5 || angDiff(z.ang, w.ang) < 30) return; const s = (sz + sw) / 2;
+        const bars = loc.some(b => b !== z && b !== w && b.len > 3 && b.a[1] * b.b[1] < 0 && Math.abs((b.a[0] + b.b[0]) / 2 - s) > 2 && Math.abs((b.a[0] + b.b[0]) / 2 - s) < 12 && angDiff(b.ang, lang) > 20);
+        if (!bars) add(l, s, 'anchor', 'x'); }));
+      /* ④ 줄기 + 끝 막대 */
+      loc.filter(z => z.len >= 9 && z.len <= 26 && !pipes.includes(z.q) && angDiff(z.ang, lang) > 25).forEach(z => {
+        const [nr, fr] = Math.abs(z.a[1]) < Math.abs(z.b[1]) ? [z.a, z.b] : [z.b, z.a]; if (Math.abs(nr[1]) > 6 || Math.abs(fr[1]) < 8) return;
+        const fp = Math.abs(z.a[1]) < Math.abs(z.b[1]) ? z.q[1] : z.q[0];
+        const bar = loc.find(b => b !== z && b.len >= 7 && b.len <= 20 && angDiff(b.ang, z.ang) > 60 && dist([(b.q[0][0] + b.q[1][0]) / 2, (b.q[0][1] + b.q[1][1]) / 2], fp) < 2.5);
+        if (!bar) return; const s = nr[0]; if (nearNode(l, P(l, s))) return;
+        const up = fp[1] < P(l, s)[1] - 4, twin = loc.some(w => w !== z && Math.abs(w.len - z.len) < 2 && angDiff(w.ang, z.ang) < 3 && Math.abs(((w.a[0] + w.b[0]) / 2) - ((z.a[0] + z.b[0]) / 2)) > 3 && Math.abs(((w.a[0] + w.b[0]) / 2) - ((z.a[0] + z.b[0]) / 2)) < 7);
+        const ring = out.find(o => o.how === 'ring' && dist(o.p, P(l, s)) < 6);
+        if (ring) { ring.k = 'dummy'; return; }
+        add(l, s, up ? 'hanger' : twin ? 'trunnion' : 'tpost', 'stem'); });
+    });
+    out.forEach(o => { if (o.how === 'ring' && o.k === 'ring') o.k = 'shoe'; }); /* 현장 도면의 ⊕ 등: 종류 모름 → 기본 받침(슈) */
+    return out;
+  }
   function analyze(pg) {
     const { segs, fills } = pg;
     // 용접점(작은 채움 원)·화살촉(채움 삼각형)
@@ -291,6 +347,7 @@
         const cross = angDiff(s.ang, lang) > 20;
         const oa = s.a[0] * l.n[0] + s.a[1] * l.n[1] - l.off, ob = s.b[0] * l.n[0] + s.b[1] * l.n[1] - l.off;
         const straddle = (oa * ob < 0) || Math.abs(oa) < 0.8 || Math.abs(ob) < 0.8;
+        if (!cross && Math.abs(oa) < 0.8 && Math.abs(ob) < 0.8) return; /* 배관 자신의 짧은 토막(플랜지 사이 등)은 기호 묶음에 넣지 않음 */
         const sa = s.a[0] * l.u[0] + s.a[1] * l.u[1], sb = s.b[0] * l.u[0] + s.b[1] * l.u[1], ap = Math.abs(oa) < Math.abs(ob); /* 꼭지(배관 위 끝)에서 먼 끝이 어느 쪽인가 */
         const tch = oa * ob < 0 || Math.min(Math.abs(oa), Math.abs(ob)) < 0.8, tx = Math.abs(oa - ob) < 1e-6 ? 0 : Math.max(0, Math.min(1, oa / (oa - ob))), sxx = sa + (sb - sa) * tx, qd = (sv, o) => Math.abs(o) < 0.8 ? null : (o > 0 ? 'u' : 'd') + (sv > sxx ? '+' : '-');
         marks.push({ tch, sxx, qs: [qd(sa, oa), qd(sb, ob)].filter(Boolean), s: sp, cross, straddle, len: s.len, ax: (LINES.find(([, t]) => angDiff(s.ang, t) < 4) || [null])[0], apx: Math.min(Math.abs(oa), Math.abs(ob)) < 0.8 && oa * ob >= -0.64 ? (ap ? sa : sb) : null, far: ap ? sb : sa });
@@ -349,12 +406,13 @@
         const sx = X[0] * l.u[0] + X[1] * l.u[1]; if (!(sx > l.s0 - 2 && sx < l.s1 + 2)) return;
         /* 끝이 놓인 사분면(배관 어느 쪽 · 교차점 앞뒤): 밸브(⋈)는 서로 마주 보는 사분면에 걸침, 한쪽에서 오는 지시선·라벨선은 아님 */
         const qd = (pt, o) => Math.abs(o) < 1.2 ? null : (o > 0 ? 'u' : 'd') + ((pt[0] * l.u[0] + pt[1] * l.u[1]) > sx ? '+' : '-');
-        xs.push({ v: sx, q: [qd(q.a, oa), qd(q.b, ob)].filter(Boolean) });
+        xs.push({ v: sx, hl: Math.abs((q.b[0] - q.a[0]) * l.u[0] + (q.b[1] - q.a[1]) * l.u[1]) / 2, q: [qd(q.a, oa), qd(q.b, ob)].filter(Boolean), thr: oa * ob < 0 && Math.min(Math.abs(oa), Math.abs(ob)) > 1.2 ? 1 : 0 });
       });
       xs.sort((x, y) => x.v - y.v);
-      const g = []; xs.forEach(x => { const c = g[g.length - 1]; if (c && x.v - c.e < 6) { c.e = x.v; c.v.push(x.v); c.q.push(...x.q); } else g.push({ b: x.v, e: x.v, v: [x.v], q: x.q.slice() }); });
+      const g = []; xs.forEach(x => { const c = g[g.length - 1]; if (c && x.v - c.e < 6) { c.e = x.v; c.v.push(x.v); c.q.push(...x.q); c.thr += x.thr; c.hl = Math.max(c.hl, x.hl); } else g.push({ b: x.v, e: x.v, v: [x.v], q: x.q.slice(), thr: x.thr, hl: x.hl }); });
       const opp = () => true;
-      g.forEach(c => { if (c.v.length >= 2 && opp(c.q)) vc.push({ p: P(l, c.v.reduce((a, v) => a + v, 0) / c.v.length), n: c.v.length, L: l.len }); });
+      g.forEach(c => { if (c.v.length >= 2 && c.thr === c.v.length && !shortS.some(b => { const sb = b.m[0] * l.u[0] + b.m[1] * l.u[1], o1 = b.a[0] * l.n[0] + b.a[1] * l.n[1] - l.off, o2 = b.b[0] * l.n[0] + b.b[1] * l.n[1] - l.off; return o1 * o2 < 0 && b.len > 3 && Math.abs(sb - (c.b + c.e) / 2) > 2 && Math.abs(sb - (c.b + c.e) / 2) < c.hl + 4 && angDiff(b.ang, LINES.find(x => x[0] === l.ax)[1]) > 20; })) return; /* ✕만 있고 끝 막대 없음 = 앵커(서포트), 밸브 아님 */
+        if (c.v.length >= 2 && opp(c.q)) vc.push({ p: P(l, c.v.reduce((a, v) => a + v, 0) / c.v.length), n: c.v.length, L: l.len }); });
     });
     // 같은 밸브 중심을 지나는 선이 여럿이면(배관 + 핸들 축) 가장 긴 선이 배관, 짧은 선(30pt 미만)은 핸들 축으로 보고 뺀다
     const onPipe = (m, p) => { const sp = onLine(m, p, 1.5); return sp != null && sp > m.s0 - 2 && sp < m.s1 + 2 ? sp : null; };
@@ -433,7 +491,8 @@
         if (dots.some(d => { const sp = onLine(l, d, 1.5); return sp != null && sp > lo && sp < hi; })) return;
         l.feats = l.feats.filter(x => x !== f); (l.endFl = l.endFl || []).push(ep); l.endStub = true;
       }); });
-    return { pipes, dots, arrows, merged, P, valves, caps, skews, segs, _br: bridged, _keep: keep };
+    const sups = findSups(pg, pipes, P, valves.concat(...pipes.map(l => (l.feats || []).filter(f => f.t === 'valve' || f.t === 'flange').map(f => P(l, f.s)))));
+    return { pipes, dots, arrows, merged, P, valves, caps, skews, segs, sups, _br: bridged, _keep: keep };
   }
 
   /* 2-b) 비스듬한 배관(경사·롤링): 아이소 축(30°·90°·150°)이 아닌 실선이 두 배관 끝을 잇는 것.
@@ -624,12 +683,13 @@
   }
   function toRoute(A, mmpt, opt) {
     opt = opt || {};
-    const r0 = toRoute0(A, mmpt, opt); if (!r0 || opt.startAt || opt.startNear) return r0;
+    const r0 = toRoute0(A, mmpt, opt); if (r0) r0._sups = A.sups || []; if (!r0 || opt.startAt || opt.startNear) return r0;
     // 점수: 커지는 레듀서 ×10 + 시작 끝의 캡 표시(시작 끝은 캡을 나타낼 수 없음)
     const nExp = r => r.runs.reduce((n, x) => n + x.steps.filter(s => s.exp).length, 0) * 10 + (r.runs[0] && (A.caps || []).some(c => dist(c, r.runs[0]._p0) < 6) ? 1 : 0);
     const nSt = r => r.runs.reduce((n, x) => n + x.steps.length, 0);
     let best = r0, bn = nExp(r0);
     for (let k = 1; k < Math.min(8, r0.nStarts || 8) && bn > 0; k++) { const r = toRoute0(A, mmpt, Object.assign({}, opt, { startAt: k })); if (!r) continue; const n = nExp(r); if (n < bn && nSt(r) >= nSt(r0)) { best = r; bn = n; best._startAt = k; } }
+    best._sups = A.sups || [];
     return best;
   }
   function toRoute0(A, mmpt, opt) {
@@ -757,9 +817,9 @@
     const mm = 50 * 842 / pg.W, route = toRoute(A, mm);
     /* 글자가 진짜 글자(텍스트 층)로 들어 있는 PDF: 위치·방향·내용을 그대로 (OCR 불필요) */
     let txt = [];
-    try { const tc = await page.getTextContent(); const H = pg.H;
-      tc.items.forEach(it => { const t = (it.str || '').trim(); if (!t) return; const [a, b, c, d, e, f] = it.transform, n1 = Math.hypot(a, b) || 1, n2 = Math.hypot(c, d) || 1, u = [a / n1, -b / n1], up = [-c / n2, d / n2], fs = n2, w = it.width || t.length * fs * .55;
-        const x0 = e, y0 = H - f, cx = x0 + u[0] * w / 2 - up[0] * fs * .35, cy = y0 + u[1] * w / 2 - up[1] * fs * .35;
+    try { const tc = await page.getTextContent(); const H = pg.H, vpT = page.getViewport({ scale: 1 }).transform;
+      tc.items.forEach(it => { const t = (it.str || '').trim(); if (!t) return; const t0 = it.transform, V = vpT, a = V[0] * t0[0] + V[2] * t0[1], b = V[1] * t0[0] + V[3] * t0[1], c = V[0] * t0[2] + V[2] * t0[3], d = V[1] * t0[2] + V[3] * t0[3], e = V[0] * t0[4] + V[2] * t0[5] + V[4], f = V[1] * t0[4] + V[3] * t0[5] + V[5], n1 = Math.hypot(a, b) || 1, n2 = Math.hypot(c, d) || 1, u = [a / n1, b / n1], up = [-c / n2, -d / n2], fs = n2, w = it.width || t.length * fs * .55;
+        const x0 = e, y0 = f, cx = x0 + u[0] * w / 2 - up[0] * fs * .35, cy = y0 + u[1] * w / 2 - up[1] * fs * .35;
         txt.push({ t, x: x0, y: y0, w, h: fs, u, up, ang: Math.atan2(u[1], u[0]) * 180 / Math.PI, cx, cy }); }); } catch (e) { txt = []; }
     const snaps = []; A.pipes.forEach(l => { snaps.push(l.a, l.b); (l.feats || []).forEach(f => snaps.push(A.P(l, f.s))); });
     return { snaps, page: { W: pg.W, H: pg.H }, stats: { segs: pg.segs.length, fills: pg.fills.length, dots: A.dots.length, arrows: A.arrows.length, pipes: A.pipes.length, txt: txt.length }, txt, pipes: A.pipes.map(l => ({ a: l.a, b: l.b, ax: l.ax, feats: (l.feats || []).map(f => ({ t: f.t, p: A.P(l, f.s) })) })), dots: A.dots, route, _A: A, _mm: mm, _pg: pg };

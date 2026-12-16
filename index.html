@@ -364,7 +364,7 @@ function iso(mode){lastIso=mode;
   });
  objs.filter(x=>x.type==='support'&&isoIds.includes(x.host)).forEach(x=>{const q=tf(x.pos),k=x.sk||'shoe',X=q[0],Y=q[1];let g='';
   /* 기호는 '아래(받침이 밑)'를 기준으로 그린 뒤, 받치는 쪽(side)으로 돌린다. 행거·스프링은 '위(매다는 곳이 위)' 기준 */
-  if(k==='tpost')g=ln2([X-8,Y+3],[X+8,Y+3],1.6)+ln2([X,Y+3],[X,Y+18],1.6)+ln2([X-5,Y+18],[X+5,Y+18],1.2);
+  if(k==='tpost')g=ln2([X-6,Y+5],[X+6,Y+5],1.6)+ln2([X,Y+5],[X,Y+19],1.6)+ln2([X-5,Y+19],[X+5,Y+19],1.2); /* 윗막대를 배관에서 띄움: 비스듬한 배관을 가로질러 플랜지·밸브 면으로 읽히지 않게 */
   else if(k==='trunnion')g=ln2([X-2.5,Y+2],[X-2.5,Y+14],1.2)+ln2([X+2.5,Y+2],[X+2.5,Y+14],1.2)+ln2([X-7,Y+14],[X+7,Y+14],1.6);
   else if(k==='dummy')g=`<circle cx='${f1(X)}' cy='${f1(Y)}' r='4' fill='#fff' stroke='#111' stroke-width='1.2'/>`+ln2([X,Y+4],[X,Y+14],1.2)+ln2([X-6,Y+14],[X+6,Y+14],1.6);
   else if(k==='anchor')g=ln2([X-6,Y-6],[X+6,Y+6],1.8)+ln2([X-6,Y+6],[X+6,Y-6],1.8);

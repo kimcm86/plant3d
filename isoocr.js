@@ -97,7 +97,20 @@
 
   /* 경로 구간(이전 점 → 이 점)마다 가장 알맞은 치수를 하나씩 붙임 */
   function assign(route, nums, arrows) {
-    const used = new Set(), cands = [];
+    const used = new Set(), cands = [], pre = new Set();
+    /* 서포트에서 나뉜 연속 치수: 한 직선 구간 위에 서포트가 있고, 그 앞·뒤로 같은 방향·같은 줄의 치수가 하나씩 있으면 두 값을 더해 그 구간 길이로 */
+    const adf = (x, y) => { let q = Math.abs(((x - y) % 180 + 180) % 180); return Math.min(q, 180 - q); };
+    (route._sups || []).forEach(sp => route.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
+      if (pre.has(ri + ':' + si)) return; const p0 = si === 0 ? r._p0 : r.steps[si - 1]._p, p1 = s._p; if (!p0 || !p1) return;
+      const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (L < 20) return; const u = [(p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L], sa = Math.atan2(u[1], u[0]) * 180 / Math.PI;
+      const w = [sp.p[0] - p0[0], sp.p[1] - p0[1]], ts = (w[0] * u[0] + w[1] * u[1]) / L; if (ts < 0.04 || ts > 0.96 || Math.abs(w[0] * u[1] - w[1] * u[0]) > 4) return;
+      const C = nums.map((n, ni) => { if (used.has(ni) || adf(n.ang, sa) > 12) return null; const v = [n.p[0] - p0[0], n.p[1] - p0[1]], t = (v[0] * u[0] + v[1] * u[1]) / L, d = v[0] * u[1] - v[1] * u[0]; return Math.abs(d) < 70 && t > -0.05 && t < 1.05 ? { ni, t, d } : null; }).filter(Boolean);
+      const A = C.filter(c => c.t < ts), B = C.filter(c => c.t > ts); let best = null;
+      A.forEach(a => B.forEach(b => { if (Math.abs(a.d - b.d) > 6 || Math.sign(a.d) !== Math.sign(b.d)) return; const sc = Math.abs(a.d) + Math.abs(a.t - ts / 2) * L * 0.3 + Math.abs(b.t - (1 + ts) / 2) * L * 0.3; if (!best || sc < best.sc) best = { a, b, sc }; }));
+      if (!best || C.some(c => c !== best.a && c !== best.b && Math.abs(c.d - best.a.d) < 6 && c.t > 0.1 && c.t < 0.9 && Math.abs(c.t - ts) > 0.08)) return; /* 구간 전체를 재는 치수가 따로 있으면 쓰지 않음 */
+      const n1 = nums[best.a.ni], n2 = nums[best.b.ni]; used.add(best.a.ni); used.add(best.b.ni); pre.add(ri + ':' + si);
+      s.ocr = { v: n1.v + n2.v, c: Math.min(n1.c, n2.c), p: n2.p, h: n2.h, amb: false, off: false, sum: [n1.v, n2.v], ps: [n1.p, n2.p] };
+    })));
     route.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
       const p0 = si === 0 ? r._p0 : r.steps[si - 1]._p, p1 = s._p; if (!p0 || !p1) return;
       const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (L < 2) return;
@@ -120,7 +133,7 @@
     cands.sort((a, b) => a.sc - b.sc);
     const done = new Set();
     cands.forEach(c => {
-      const key = c.ri + ':' + c.si; if (done.has(key) || used.has(c.ni)) return;
+      const key = c.ri + ':' + c.si; if (pre.has(key) || done.has(key) || used.has(c.ni)) return;
       done.add(key); used.add(c.ni);
       const n = nums[c.ni], s = route.runs[c.ri].steps[c.si];
       // 값이 다른 후보가 거의 비슷한 자리에 있으면 '헷갈림' 표시 → 사용자에게 확인
@@ -139,7 +152,7 @@
         if (Math.abs(t) > 85 || d > 70) return; /* 치수선은 배관에서 띄워 그림 — 다른 치수 찾기와 같은 70pt */ /* 짧은 면간 치수는 글자를 치수선 밖으로 빼 쓰는 일이 많음 → 85pt까지, 멀수록 감점 */ const sc = Math.abs(t) + d * .5 + (Math.abs(t) > 40 ? 25 : 0); if (!best || sc < best.sc) best = { sc, ni }; });
       if (best) { used.add(best.ni); const n = nums[best.ni]; s.f2f = { v: n.v, c: n.c, p: n.p }; }
     }));
-    return done.size;
+    return done.size + pre.size;
   }
 
   /* ---------- 글자 단어 읽기 (BOM·표제란 — 똑바로 선 글자) ---------- */
@@ -219,6 +232,7 @@
     const c = (code || '').toUpperCase().replace(/[^A-Z0-9/ ]/g, ''), d = (desc || '').toUpperCase();
     const has = re => re.test(c);
     if (/OLET|O-LET/.test(c + ' ' + d) || /^(W|S|T|N|E|L)\.?O\.?L\.?(\b|$)/.test(c)) return 'OLET'; /* 웰돌렛·소콜렛·쓰레돌렛·니폴렛·엘보렛·래트롤렛 (다른 이름보다 먼저: ELBOLET→엘보, NIPOLET→니플로 읽지 않게) */
+    if (has(/SUPP?ORT|^SHOE|HANGER|^GUIDE|ANCHOR|TRUNNION|DUMMY/) || /^PIPE SUPP/.test(d)) return 'SUPPORT'; /* 'PIPE SUPPORT'가 배관으로 잡히지 않게 */
     if (has(/SW?AGE|SWG|^SWE/)) return 'SWAGE NIPPLE';
     if (has(/NIP/)) return 'NIPPLE';
     if (has(/BLIND|BLD/)) return 'BLIND FLANGE';

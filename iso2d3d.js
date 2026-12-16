@@ -116,6 +116,9 @@ RULES
       return o;
     };
     const tees = {}, runs = {}, equips = {};
+    /* 도면에서 찾은 서포트 기호 → 놓인 구간(앞 마디 ~ 이 마디)과 그 안의 비율. 구간 거리(mm) × 비율로 3D 위치를 정한다 */
+    const supAt = {}, supPend = [];
+    (R._sups || []).forEach(u => { let best = null; (R.runs || []).forEach((r, ri) => { let a = r._p0; (r.steps || []).forEach((st, si) => { const b = st._p; if (a && b) { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy; if (L2 > 4) { const t = ((u.p[0] - a[0]) * dx + (u.p[1] - a[1]) * dy) / L2, ds = Math.hypot(a[0] + dx * t - u.p[0], a[1] + dy * t - u.p[1]); if (t > 0.01 && t < 0.99 && ds < 4 && (!best || ds < best.ds)) best = { ri, si, t, ds }; } } if (b) a = b; }); }); if (best) (supAt[best.ri + ':' + best.si] = supAt[best.ri + ':' + best.si] || []).push({ t: best.t, k: u.k }); });
     const EQT = ['pump', 'vessel', 'reactor', 'drum', 'hx'];
     function placeEquip(q, J, out, npsHere, ri, si) {
       const kind = EQT.includes(q.kind) ? q.kind : 'vessel', tag = q.tag || (P.T[kind].p + '-?');
@@ -218,6 +221,7 @@ RULES
         if (ended) { errs.push({ ri, si, msg: '끝 다음에 있는 항목은 무시됨' }); return; }
         const D = +p.d || 0, d = st.dir, C = add3(st.cen, d, D);
         p._c = C; p._din = d; p._nps = st.nps;
+        (supAt[ri + ':' + si] || []).forEach(u => supPend.push({ pos: add3(st.cen, d, D * u.t), axis: d, nps: st.nps, k: u.k, ln: base.ln }));
         switch (p.t) {
           case 'elbow': {
             if (!P.DIR[p.to]) { errs.push({ ri, si, msg: '꺾이는 방향이 없음' }); return; }
@@ -341,6 +345,10 @@ RULES
       left = next;
     }
     left.forEach(i => errs.push({ ri: i, si: -1, msg: '시작점(티/다른 라인)을 찾지 못해 만들지 못함' }));
+    /* 서포트: 그 자리를 지나는 직관에 붙임 (직관 위가 아니면 놓지 않음) */
+    supPend.forEach(u => { const pp = out.find(o => o.type === 'pipe' && (() => { const a = P.DIR[o.axis]; if (!a || Math.abs(a.dot(P.DIR[u.axis])) < 0.99) return false; const v = [u.pos[0] - o.pos[0], u.pos[1] - o.pos[1], u.pos[2] - o.pos[2]], t = v[0] * a.x + v[1] * a.y + v[2] * a.z, off = Math.hypot(v[0] - a.x * t, v[1] - a.y * t, v[2] - a.z * t); return off < 2 && t > -1 && t < +o.len + 1; })());
+      if (!pp) return; base = { ln: u.ln || pp.ln || LN }; const sp = mk('support', { pos: u.pos, axis: pp.axis, nps: pp.nps, sk: u.k || 'shoe', h: 100 }); sp.host = pp.id; });
+    if (supPend.length) errs.push({ lv: 'info', msg: '도면의 서포트 기호 ' + supPend.length + '개를 배관에 놓았습니다 (종류는 기호 모양으로 추정)' });
     const dm = { title: R.title || '', nt: (R.notes || []).join(' ') };
     return { name: R.title || R.line_no || 'ISO 변환 모델', ln: LN, objs: out, cnt, dm, errs: errs.filter(e => e.lv !== 'info'), notes: errs.filter(e => e.lv === 'info') };
   }
@@ -1390,7 +1398,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
     const O = window.P3DOCR, rows = {}, key = (c, z, z2) => c + '|' + (z == null ? '?' : z) + (z2 ? 'x' + z2 : '');
     const put = (c, z, z2, side, q) => { if (!c) return; const k = key(c, z, z2); const r = rows[k] = rows[k] || { c, z, z2, d: 0, m: 0, dn: 0 }; if (side === 'd' && (q == null || isNaN(q))) r.nq = 1; else r[side] += q || 0; if (side === 'd') r.dn++; };
     const ek = (c, t) => c !== 'ELBOW' ? c : /롤링/.test(t) ? 'ELBOW X' : /45/.test(t) ? 'ELBOW 45' : 'ELBOW 90'; // 엘보는 각도별로
-    bom.rows.forEach(r => { if (r.cat === 'OLET') { put('OLET', r.size2 || r.size, null, 'd', r.qty); return; } const sw = /SWAGE/.test(r.cat || '') && r.size2; /* 스웨지 니플은 3D에서 동심 레듀서로 그림 → 같은 줄로 대조 */ put(sw ? 'REDUCER' : ek(r.cat, (r.code || '') + ' ' + (r.desc || '')), r.size, r.cat === 'REDUCER' || sw ? r.size2 : null, 'd', r.qty == null ? NaN : r.qty); });
+    bom.rows.forEach(r => { if (r.cat === 'SUPPORT') return; if (r.cat === 'OLET') { put('OLET', r.size2 || r.size, null, 'd', r.qty); return; } const sw = /SWAGE/.test(r.cat || '') && r.size2; /* 스웨지 니플은 3D에서 동심 레듀서로 그림 → 같은 줄로 대조 */ put(sw ? 'REDUCER' : ek(r.cat, (r.code || '') + ' ' + (r.desc || '')), r.size, r.cat === 'REDUCER' || sw ? r.size2 : null, 'd', r.qty == null ? NaN : r.qty); });
     (items || []).forEach(it => {
       if (it.code === 'PIPE SUPPORT') return;
       let c = /STRAINER/.test(it.code) ? 'STRAINER' : O.catOf(it.code); if (!c) return;
@@ -1627,7 +1635,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     // 2) 도면 치수 글자: 3D를 만드는 데 쓴 것 / 안 쓴 것 → 안 쓴 것은 3D의 두 지점 사이 거리로 설명되는지
     const poly = []; R.runs.forEach(r => { let a = r._p0; r.steps.forEach(st => { if (a && st._p) poly.push([a, st._p]); if (st._p) a = st._p; }); });
     const used = [];
-    R.runs.forEach((r, ri) => r.steps.forEach((st, si) => { [st.ocr, st.f2f].forEach(o => { if (o && o.p) used.push(o.p); }); }));
+    R.runs.forEach((r, ri) => r.steps.forEach((st, si) => { [st.ocr, st.f2f].forEach(o => { if (o && o.p) used.push(o.p); if (o && o.ps) used.push(...o.ps); }); }));
     const isUsed = n => used.some(q => Math.hypot(q[0] - n.p[0], q[1] - n.p[1]) < 1);
     const steps = R.runs.reduce((a, r) => a + r.steps.length, 0); checks += steps;
     (w.nums || []).forEach(n => {
@@ -1863,7 +1871,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     // 시험할 결정: 근거가 약했던 답 먼저, 그다음 경사·표시 종류·끝 처리
     w0._pkLog = ['base ' + vfBad(base) + ' dec ' + dec0.map(d => d.key + '=' + d.a + (d.why ? '*' : '')).join(' ')];
     /* 치수를 못 읽은 구간: 근처에 안 쓰인 도면 치수가 있으면 그 값도 후보 */
-    const usedP = []; w0.R.runs.forEach(r => r.steps.forEach(st => [st.ocr, st.f2f].forEach(o => { if (o && o.p) usedP.push(o.p); })));
+    const usedP = []; w0.R.runs.forEach(r => r.steps.forEach(st => [st.ocr, st.f2f].forEach(o => { if (o && o.p) usedP.push(o.p); if (o && o.ps) usedP.push(...o.ps); })));
     const br = w0.bom && w0.bom.rect, free = (w0.nums || []).filter(n => n && n.p && +n.v > 0 && !usedP.some(u => Math.hypot(u[0] - n.p[0], u[1] - n.p[1]) < 1) && !(br && n.p[0] >= br[0] - 4 && n.p[0] <= br[2] + 4 && n.p[1] >= br[1] - 4 && n.p[1] <= br[3] + 4));
     dec0.forEach(d => { if (d.ph !== 'len' || !d.why || !d.seg || !d.seg[0]) return; const vs = free.filter(n => segDist(n.p, d.seg[0], d.seg[1]) < 110).sort((x, y) => segDist(x.p, d.seg[0], d.seg[1]) - segDist(y.p, d.seg[0], d.seg[1])).slice(0, 3); if (vs.length) d.lenAlts = vs.map(n => 'lenv:' + n.v + '@' + n.p[0].toFixed(2) + ',' + n.p[1].toFixed(2)); });
     const cand = dec0.filter(d => d.lenAlts || (ALTPH[d.ph] && d.opts.filter(ALTPH[d.ph]).length > 1)).sort((x, y) => (y.why ? 1 : 0) - (x.why ? 1 : 0));
