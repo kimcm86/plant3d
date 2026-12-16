@@ -242,7 +242,67 @@
     if (has(/FLANG|FLG|FLNG/)) return 'FLANGE';
     if (has(/PIPE|PIP/)) return 'PIPE';
     if (has(/V\/?V|VALVE/)) return 'VALVE';
+    return d ? catDesc(d) : '';
+  }
+  /* 설명(DESCRIPTION) 글로 품목 판단 — 코드 칸이 번호뿐인 도면(유럽식 Isogen 등). 순서 중요: 'T-PIECE WITH REDUCING BRANCH'는 티 */
+  function catDesc(d) {
+    const u = ' ' + String(d || '').toUpperCase().replace(/[^A-Z0-9/ -]/g, ' ') + ' ', h = re => re.test(u);
+    if (h(/OLET|O-LET|NOZZLE|PIPE COLL?AR|SET-?ON/)) return 'OLET';
+    if (h(/BLIND|BLINDFLANGE|SPECTACLE|SPADE/)) return 'BLIND FLANGE';
+    if (h(/GASKET|DICHTUNG/)) return 'GASKET';
+    if (h(/\b(BOLT|STUD|SCREW|NUT|WASHER|SCHRAUBE|MUTTER)/)) return 'STUD/BOLT';
+    if (h(/SUPPORT|GUIDE SHOE|HANGER|CLAMP|STUETZE|HALTERUNG/)) return '';
+    if (h(/VALVE|VENTIL|KLAPPE|HAHN|SCHIEBER/)) return h(/CHECK|NON-RETURN|RUECKSCHLAG/) ? 'CHECK V/V' : h(/GATE|SCHIEBER/) ? 'GATE V/V' : h(/GLOBE/) ? 'GLOBE V/V' : h(/BALL|KUGEL/) ? 'BALL V/V' : h(/BUTTERFLY|KLAPPE/) ? 'BFLY V/V' : h(/PLUG/) ? 'PLUG V/V' : h(/CONTROL|REGEL/) ? 'CONTROL V/V' : 'VALVE';
+    if (h(/STRAINER|FILTER|SIEB/)) return 'STRAINER';
+    if (h(/\bTEE\b|T-PIECE|T-STUECK|WELDED BRANCH|\bBRANCH\b/)) return 'TEE';
+    if (h(/ELBOW|\bBEND\b|BOGEN|\bELL\b/)) return 'ELBOW';
+    if (h(/REDUC|CONCENTRIC|ECCENTRIC|\bCONC\b|\bECC\b|SWAGE/)) return h(/SWAGE/) ? 'SWAGE NIPPLE' : 'REDUCER';
+    if (h(/\bCAP\b|KAPPE|END CAP/)) return 'CAP';
+    if (h(/COUPLING|MUFFE/)) return 'COUPLING';
+    if (h(/UNION/)) return 'UNION';
+    if (h(/FLANGE|FLANSCH/)) return 'FLANGE';
+    if (h(/NIPPLE|NIPPEL/)) return 'NIPPLE';
+    if (h(/\bPIPE\b|\bTUBE\b|ROHR/)) return 'PIPE';
     return '';
+  }
+  /* DN(mm) → 인치 */
+  const DN2 = { 6: 0.125, 8: 0.25, 10: 0.375, 15: 0.5, 20: 0.75, 25: 1, 32: 1.25, 40: 1.5, 50: 2, 65: 2.5, 80: 3, 90: 3.5, 100: 4, 125: 5, 150: 6, 200: 8, 250: 10, 300: 12, 350: 14, 400: 16, 450: 18, 500: 20, 550: 22, 600: 24, 650: 26, 700: 28, 750: 30, 800: 32, 900: 36, 1000: 40, 1050: 42, 1200: 48 };
+  /* 격자선 없이 글자만 줄 맞춰 쓴 BOM (ID · DESCRIPTION · ND/DN/SIZE · QTY): 머리줄 글자 위치로 칸을 나누고 줄마다 읽는다 */
+  function readBOMText(words) {
+    const W1 = words.map(x => Object.assign({}, x, { u: x.t.toUpperCase().replace(/[^A-Z'./]/g, '') }));
+    const isQ = x => /^(Q'?T'?Y|QTY|QUAN|ANZ|MENGE|STK|PCS|NOS)\.?/.test(x.u), isD = x => /^(DESC|COMPONENT|BAUTEIL|BEZEICH|ITEMDESC|MATERIALDESC)/.test(x.u) || x.u === 'DESCRIPTION';
+    const isS = x => /^(SIZE|ND|DN|NPS|NB|DIA|BORE|NS)\.?$/.test(x.u) || /^(SIZE|NOM)/.test(x.u);
+    for (const q of W1.filter(isQ)) {
+      const row = W1.filter(x => Math.abs(x.cy - q.cy) < 4), ds = row.find(isD), sz = row.find(isS); if (!ds || !sz) continue;
+      const hd = row.slice().sort((a, b) => a.x0 - b.x0), lineH = Math.max(4, (q.y1 - q.y0) * 1.1);
+      const isDN = /^(ND|DN|NB)/.test(sz.u);
+      /* 칸 경계: 머리 글자 사이 가운데 (설명 칸은 다음 머리 글자 바로 앞까지) */
+      const left = Math.min(...hd.map(x => x.x0)) - 40, right = Math.max(...hd.map(x => x.x1)) + 60;
+      const colOf = x => { let k = null; hd.forEach(h => { if (x.cx >= h.x0 - 6) k = h; }); return k; };
+      const lines = []; W1.filter(x => x.cy > q.cy + 2 && x.cx > left && x.cx < right && x.cy < q.cy + 900).sort((a, b) => a.cy - b.cy).forEach(x => { const L = lines.find(l => Math.abs(l.cy - x.cy) < lineH * 0.45); if (L) L.w.push(x); else lines.push({ cy: x.cy, w: [x] }); });
+      lines.sort((a, b) => a.cy - b.cy);
+      const rows = []; let last = null, lastY = q.cy, gap = 0;
+      for (const L of lines) {
+        if (L.cy - lastY > lineH * 6) break; /* 표 끝 */
+        if (L.w.some(isQ) && L.w.some(isD)) { lastY = L.cy; continue; } /* 둘째 표 머리줄 */
+        const cell = h => L.w.filter(x => colOf(x) === h).sort((a, b) => a.x0 - b.x0).map(x => x.t).join(' ');
+        const dT = cell(ds), sT = cell(sz).replace(/\s+/g, ' '), qT = cell(q);
+        const idH = hd.find(h => h.x1 < ds.x0), idT = idH ? cell(idH) : '';
+        lastY = L.cy;
+        if (!qT && !sT) { if (last && dT && !/^[A-Z ]+$/.test(dT.trim())) last.desc += ' ' + dT; else if (last && dT && last.cat === '' ) last.desc += ' ' + dT; continue; } /* 이어지는 설명 줄 / 묶음 제목(PIPE·FITTINGS) */
+        if (!qT || !/\d/.test(qT)) continue;
+        const desc = dT, cat = catDesc(desc) || catDesc(L.w.map(x => x.t).join(' ')) || catOf(idT, desc);
+        const m = sT.toUpperCase().replace(/MM|\"/g, '').match(/(\d+(?:[.,]\d+)?(?:[- ]\d\/\d)?(?:\/\d+)?)\s*(?:X\s*(\d+(?:[.,]\d+)?(?:[- ]\d\/\d)?(?:\/\d+)?))?/);
+        const cv = t => { if (t == null) return null; const v = parseFloat(String(t).replace(',', '.')); if (isDN || (DN2[v] && v >= 15 && !/\//.test(t))) return DN2[v] != null ? DN2[v] : null; return npsOf(t + '"'); };
+        let size = m ? cv(m[1]) : null, size2 = m && m[2] ? cv(m[2]) : null;
+        let qty = parseFloat(qT.replace(',', '.')); if (/MM/i.test(qT) || (cat === 'PIPE' && qty > 60 && !/M\b/i.test(qT))) qty = Math.round(qty) / 1000;
+        last = { code: idT, cat, olk: cat === 'OLET' ? (/SOCK|SOL\b/i.test(desc) ? 'sol' : /THREAD|TOL\b/i.test(desc) ? 'tol' : /NIP/i.test(desc) ? 'nip' : 'wol') : undefined, sizeTxt: sT, size, size2, qty: qty || null, desc, c: 99, rect: [left, L.cy - lineH / 2, right, L.cy + lineH / 2] };
+        rows.push(last);
+      }
+      const ok = rows.filter(r => r.cat && r.size != null);
+      if (ok.length >= 2) return { rows, rect: [left, q.cy, right, lastY], text: 1 };
+    }
+    return null;
   }
   // 3/4" · 1-1/2" · 1 1/2" · 2" → 숫자 (볼트는 앞쪽 지름)
   function sizeNum(t) {
@@ -310,7 +370,7 @@
       }
       if (rows.length) return { rows, rect: [x0, ys[0], x1, ys[ys.length - 1]] };
     }
-    return null;
+    return readBOMText(words);
   }
 
   /* ---------- 표제란 (라인 번호·장 번호·등급 등) ---------- */
@@ -412,5 +472,5 @@
     await setP(w, '0123456789', 11);
     return res;
   }
-  window.P3DOCR = { setText, readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
+  window.P3DOCR = { readBOMText, catDesc, setText, readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
 })();
