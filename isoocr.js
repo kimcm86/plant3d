@@ -527,7 +527,7 @@
       if (m && +m[1] <= +m[2] && +m[2] < 50) { out.sht = +m[1]; out.of = +m[2]; break; }
     }
     lab('area', /^AREA$/); lab('unit', /^UNIT$/); lab('wps', /^WPS$/);
-    if (out.line_no) { const m = out.line_no.match(/^(\d+(?:\.\d+|[-\s]\d+\/\d+|\/\d+)?)"/); if (m) out.nps = sizeNum(m[1] + '"'); }
+    if (out.line_no) { /* 크기는 라인 번호 맨 앞(4"-P-1001) 또는 가운데(SW06002-4"-B01A) */ const m = out.line_no.match(/^(\d+(?:\.\d+|[-\s]\d+\/\d+|\/\d+)?)"/) || out.line_no.match(/-(\d+(?:\.\d+|[-\s]\d+\/\d+|\/\d+)?)"(?=-|$)/); if (m) out.nps = sizeNum(m[1] + '"'); }
     return out;
   }
 

@@ -846,11 +846,14 @@ RULES
       if (!(s._pt < 15) && !vInv) return;
       const pv0 = si > 0 ? r.steps[si - 1] : null;
       if (s.rollSeg || (s.e45 && s.eang == null) || (pv0 && pv0.e45 && pv0.eang == null)) return; // 경사 구간 각도가 정해진 뒤에
-      if (s._wd.filter(t => t > 0.12 && t < 0.88).length > (vInv ? 1 : 0)) return; /* 사이에 용접점이 있으면 배관이 있음 → 물어봄 (밸브 맞붙음은 피팅-플랜지 용접 1개까지) */
+      /* 끝 용접점: 비율 12% 또는 끝에서 4pt 안 (짧은 토막 끝의 ⋎ 표시는 점이 선 끝보다 조금 안쪽에 찍힘) */
+      const e0 = Math.max(0.12, 4 / (s._pt || 1)), e1 = Math.min(0.88, 1 - 4 / (s._pt || 1));
+      if (s._wd.filter(t => t > e0 && t < e1).length > (vInv ? 1 : 0)) return; /* 사이에 용접점이 있으면 배관이 있음 → 물어봄 (밸브 맞붙음은 피팅-플랜지 용접 1개까지) */
       if (['flange', 'valve'].includes(s.t) && !s.okType) return;
       const n = npsAt(ri, si);
-      const a = si === 0 ? (r.start && r.start.tee ? 'teeb' : r.startFl ? 'flange' : (s._wd.some(t => t <= 0.12) ? 'weld' : null)) : r.steps[si - 1].t;
-      const b = s.t === 'end' ? (s._wd.some(t => t >= 0.88) ? 'weld' : null) : s.t;
+      /* 라인 끝 짧은 토막 + 끝 용접점 + 엘보 = 엘보 자체(다음 장·기존 배관과 그 용접점에서 맞대기) → 엘보 중심-끝 길이 */
+      const a = si === 0 ? (r.start && r.start.tee ? 'teeb' : r.startFl ? 'flange' : (s._wd.some(t => t <= e0) ? 'weld' : null)) : r.steps[si - 1].t;
+      const b = s.t === 'end' ? (s._wd.some(t => t >= e1) ? 'weld' : null) : s.t;
       /* 플랜지 밸브 바로 뒤가 라인 끝(배관·용접점 없음) = 밸브 면이 기존 배관·다음 장과 맞대는 곳 → 밸브 중심-끝 = 면간 절반 + 가스켓 절반 */
       if (s.t === 'end' && a === 'valve' && vInv && !s._wd.some(t => t > 0.12 && t < 0.88) && (s.guess === 'flange' || s.end === 'flange')) {
         const VL = stdVLen(r, si - 1, pvx); if (VL) { s.d = Math.round((VL / 2 + P.HGx(+W.R.cls || 150, 'RF', n)) * 10) / 10; s.vTie = true; s.okLen = true; s.auto = 'fit'; delete s.est; delete s.conf; } return; }
@@ -1185,7 +1188,7 @@ RULES
     W.R.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
       const src = SRC[s.auto] || (s.est ? SRC.est : SRC.user);
       const oc = s.ocr && s.auto !== 'ocr' && s.auto !== 'ocr-ok' && +s.ocr.v !== +s.d ? ` <span class="mut">(도면: ${s.ocr.v})</span>` : '';
-      rows.push(`<tr data-wzrow="${ri}.${si}"><td>${ri + 1}-${si + 1}</td><td>${WHAT[s.t] || s.t}${s.rollSeg && s.legs ? ' <span class="mut">(경사: 변 ' + s.legs.join('·') + ' → 대각)</span>' : s.rollSeg ? ' <span class="mut">(경사 대각)</span>' : ''}${s.t === 'elbow' && s.eang && Math.abs(s.eang - 90) > 0.5 ? ' <span class="mut">' + s.eang + '°</span>' : ''}</td><td><input data-wzlen="${ri}.${si}" type="number" value="${E(String(s.d))}"> mm${oc}</td><td><span class="wzsrc ${src[1]}">${src[0]}${s.auto === 'ocr' ? ' ' + s.ocr.c + '%' : ''}</span></td></tr>`);
+      rows.push(`<tr data-wzrow="${ri}.${si}"><td>${ri + 1}-${si + 1}</td><td>${WHAT[s.t] || s.t}${s.rollSeg && s.legs ? ' <span class="mut">(경사: 변 ' + s.legs.join('·') + ' → 대각)</span>' : s.rollSeg ? ' <span class="mut">(경사 대각)</span>' : ''}${s.t === 'elbow' && s.eang && Math.abs(s.eang - 90) > 0.5 ? ' <span class="mut">' + s.eang + '°</span>' : ''}</td><td><input data-wzlen="${ri}.${si}" type="number" value="${E(String(s.d))}"> mm${oc}</td><td><span class="wzsrc ${src[1]}">${src[0]}${s.auto === 'ocr' && s.ocr ? ' ' + s.ocr.c + '%' : ''}</span></td></tr>`);
     }));
     const cnt = k => W.R.runs.reduce((a, r) => a + r.steps.filter(s => k.includes(s.auto || (s.est ? 'est' : 'user'))).length, 0);
     const no = cnt(['ocr', 'ocr-ok']), ne = cnt(['est']);
@@ -1752,6 +1755,8 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
         const s = R.runs[L.ri].steps[L.si], z = npsAt(L.ri, L.si);
         if (L.b != null) { if (s.t === 'reducer' && (Math.abs(z - L.a) > 0.01 || Math.abs((+s.nps2 || 0) - L.b) > 0.01)) add('warn', '크기', '도면 표기 ' + L.t + '와 레듀서 ' + nf(z) + ' → ' + nf(+s.nps2) + '가 다릅니다', at(L.ri, L.si, 'rsize')); return; }
         if (Math.abs(z - L.a) < 0.01) return;
+        /* 벤트·드레인 가지(올렛) 크기 표기 — 그 가지가 이미 그 크기로 있으면 본관 크기 문제 아님 */
+        if (L.p && R.runs.some(x => x.start && x.start.tee && Math.abs((+x.nps || 0) - L.a) < 0.01 && R.runs.some(y => y.steps.some(t => t.id === x.start.tee && t._p && Math.hypot(t._p[0] - L.p[0], t._p[1] - L.p[1]) < 50)))) return;
         const r = R.runs[L.ri], tee = r.start && r.start.tee, tl = tee && R.runs.map((x, i) => [i, x.steps.findIndex(y => y.id === tee)]).find(([, j]) => j >= 0);
         add('warn', '크기', '도면에 ' + nf(L.a) + ' 표기가 있는데 3D는 ' + nf(z) + '입니다' + (tl && L.si < 2 ? ' — 가지 배관 크기 확인' : ' — 크기가 바뀌는 곳(레듀서·스웨지) 확인'), tl && L.si < 2 ? at(tl[0], tl[1], 'branch') : at(L.ri, L.si, null));
       });
@@ -1832,6 +1837,16 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   document.getElementById('isob').addEventListener('click', e => { const b = e.target.closest('[data-rv]'); if (!b || !W) return; const v = b.dataset.rv; if (/^b/.test(v)) return; rvJump((W.rv || [])[+v]); });
   /* ---------- 여러 장 일괄 변환 · 정확도 점검 ---------- */
   let B = null;
+  /* 일괄 변환 화면의 오른쪽 위 단추: 목록에서는 '3D로 만들기'(누르면 최종 3D), 목록에서 '확인하기'로 들어간 도면에서는 '← 확인 목록'(누르면 목록으로 — 3D로 넘어가지 않음) */
+  const ovRaw = P.ov; P.ov = (t, h, pl) => { ovRaw(t, h, pl); bClose(t); };
+  function bClose(t) { const c = $('isoc'); if (!c || !B || B.run) return; const ok = B.list.some(x => x.st === 'ok');
+    if (t === '여러 장 한 번에 3D로' && ok) { const left = B.list.reduce((a, x) => a + (x.flags || []).filter(f => !f.done).length, 0); c.textContent = '3D로 만들기'; c.classList.add('pri'); c.title = left ? '확인 안 한 항목 ' + left + '개가 남아 있어도 지금 답으로 3D를 만듭니다' : '모든 도면을 마지막 답으로 다시 만들고 3D 화면으로'; c.dataset.bm = 'list'; }
+    else if (W && W.batchI != null && /^(3D로 바꾸기|원본 ↔ 다시 만든 ISO) — /.test(t)) { c.textContent = '← 확인 목록'; c.title = '이 도면 확인을 마치고 일괄 변환 목록으로 돌아갑니다'; c.dataset.bm = 'fix'; } }
+  document.getElementById('isoc').addEventListener('click', e => { const c = e.currentTarget, m = c.dataset.bm; if (!m || !B || B.run) return; e.stopImmediatePropagation(); e.preventDefault();
+    if (m === 'fix') { bBack(); return; }
+    const left = B.list.reduce((a, x) => a + (x.flags || []).filter(f => !f.done).length, 0);
+    if (left && !confirm('확인 안 한 항목이 ' + left + '개 남아 있습니다.\n지금 답으로 3D를 만들까요? (나중에 다시 확인할 수 있습니다)')) return;
+    bFinal(true); }, true);
   const tick = (ms = 0) => new Promise(r => setTimeout(r, ms));
   const natCmp = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
   // 3D로 만든 결과를 도면 BOM과 비교한 숫자 (정확도)
@@ -1900,7 +1915,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
         let best = null; segsOf(W).forEach(g => { if (!(npsAt(g.ri, g.si) > z)) return; const v = [g.b[0] - g.a[0], g.b[1] - g.a[1]], l2 = v[0] * v[0] + v[1] * v[1]; if (l2 < 4) return; const t = Math.max(0, Math.min(1, ((L.p[0] - g.a[0]) * v[0] + (L.p[1] - g.a[1]) * v[1]) / l2)), q = [g.a[0] + v[0] * t, g.a[1] + v[1] * t], d = Math.hypot(L.p[0] - q[0], L.p[1] - q[1]); if (d < 45 && (!best || d < best.d)) best = { g, t, q, d, Lp: Math.sqrt(l2) }; });
         if (!best) return; const { g } = best, r = R.runs[g.ri], st = r.steps[g.si]; if (!(+st.d > 0)) return;
         /* 자리: 이어진 치수의 이음 자리(25pt 안) → 그 값, 없으면 그림 비율 */
-        let x = null, est = true; const oc = st.ocr; if (oc && oc.cb && oc.sum) { let bi = -1, bd = 25; oc.cb.forEach((c, i) => { const dd = Math.abs(c - best.t * best.Lp); if (dd < bd) { bd = dd; bi = i; } }); if (bi >= 0) { x = oc.sum.slice(0, bi + 1).reduce((a, v) => a + v, 0); est = false; best.q = [g.a[0] + (g.b[0] - g.a[0]) * oc.cb[bi] / best.Lp, g.a[1] + (g.b[1] - g.a[1]) * oc.cb[bi] / best.Lp]; } }
+        let x = null, est = true; const oc = st.ocr; if (oc && oc.cb && oc.sum) { let bi = -1, bd = 25; oc.cb.forEach((c, i) => { const dd = Math.abs(c - best.t * best.Lp); if (dd < bd) { bd = dd; bi = i; } }); if (bi >= 0) { x = oc.sum.slice(0, bi + 1).reduce((a, v) => a + v, 0); est = false; best.bi = bi; best.q = [g.a[0] + (g.b[0] - g.a[0]) * oc.cb[bi] / best.Lp, g.a[1] + (g.b[1] - g.a[1]) * oc.cb[bi] / best.Lp]; } }
         if (x == null) x = Math.round(+st.d * best.t / 10) * 10; if (!(x > 20 && x < +st.d - 20)) return;
         /* 방향: 그 자리 근처에서 배관과 다른 축으로 뻗은 선 */
         const sd = dirBefore(g.ri, g.si), own = sd.slice(1), sc = {};
@@ -1910,7 +1925,8 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
         let dir = Object.keys(sc).sort((p, q) => sc[q] - sc[p])[0];
         if (!dir) { const v = [L.p[0] - best.q[0], L.p[1] - best.q[1]]; dir = DIRS.filter(D => D.slice(1) !== own).sort((p, q) => (v[0] * AXS[q][0] + v[1] * AXS[q][1]) - (v[0] * AXS[p][0] + v[1] * AXS[p][1]))[0]; }
         const id = 'VB' + (++k), tee = { t: 'tee', d: x, id, branch: dir, nps2: z, okLen: true, auto: est ? 'est' : 'ocr', _vent: 1, _p: best.q };
-        if (est) tee.est = true; st.d = Math.round((+st.d - x) * 10) / 10; r.steps.splice(g.si, 0, tee);
+        if (est) tee.est = true; else { /* 사슬 치수를 가지 앞·뒤로 나눠 근거로 남김 */ const bi = best.bi, ps = oc.ps || []; tee.ocr = { v: x, c: oc.c, p: ps[0] || oc.p, h: oc.h, sum: oc.sum.slice(0, bi + 1), ps: ps.slice(0, bi + 1) }; st.ocr = Object.assign({}, oc, { v: Math.round((+oc.v - x) * 10) / 10, sum: oc.sum.slice(bi + 1), ps: ps.slice(bi + 1), p: ps[bi + 1] || oc.p }); }
+        st.d = Math.round((+st.d - x) * 10) / 10; r.steps.splice(g.si, 0, tee);
         const vr = bm.rows.find(x => /V\/V|VALVE/.test(x.cat) && eq(sz(x))) || {}, vd = (vr.desc || '').toUpperCase(), vconn = /THD|NPT|SCRD|THREAD/.test(vd) ? 'thd' : /\bRF\b|RFSF|\bFF\b|FLG|FLANGE/.test(vd) ? 'flg' : 'sw', vtp = /GLOB/.test(vr.cat || '') ? 'globe' : /BALL/.test(vr.cat || '') ? 'ball' : /CHEC/.test(vr.cat || '') ? 'check' : 'gate';
         let vl = 0; try { vl = +P.dflen({ type: 'valve', nps: z, vt: vtp, conn: vconn, cls: 150 }) || 0; } catch (e) { } if (!vl) vl = 80;
         const olk = (ol.find(x => Math.abs(lo(x) - z) < 0.01) || {}).olk || (/SOCK|SOL/.test(((ol[0] || {}).code || '') + ' ' + ((ol[0] || {}).desc || '')) ? 'sol' : 'sol'); tee.olet = olk;
@@ -2099,8 +2115,8 @@ ${B.run ? '<p class="mut">도면마다 치수·BOM 글자를 읽느라 한 장�
   }
   document.getElementById('isob').addEventListener('change', e => { const c = e.target.closest('[data-fk]'); if (!c || !B || B.run) return; const [i, js] = c.dataset.fk.split(':'), it = B.list[+i]; if (!it) return; js.split(',').forEach(j => { if (it.flags[+j]) it.flags[+j].done = c.checked; }); P.ov('여러 장 한 번에 3D로', bHtml(), true); });
   /* 최종 3D 만들기: 모든 장을 마지막 답으로 다시 만들고(장끼리 이음 포함) 3D 화면으로 */
-  async function bFinal() {
-    if (!B || B.run) return; const L = B.list.filter(x => x.st === 'ok' && x.W); if (L.some(x => (x.flags || []).some(f => !f.done))) return;
+  async function bFinal(force) {
+    if (!B || B.run) return; const L = B.list.filter(x => x.st === 'ok' && x.W); if (!force && L.some(x => (x.flags || []).some(f => !f.done))) return;
     const keep = P.ov, hid = $('wzhid') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'wzhid' })); hid.setAttribute('aria-hidden', 'true'); P.ov = (t, h) => { hid.innerHTML = h; };
     let n = 0; try { for (const it of L) { W = it.W; try { await wBuild(); it.n = (W.built || []).length; it.placed = W.placed; n += it.n; } catch (e) { } } } finally { P.ov = keep; hid.innerHTML = ''; W = null; }
     B.final = Date.now(); P.lg && P.lg('최종 3D 만들기 — 도면 ' + L.length + '장, 부품 ' + n + '개');
