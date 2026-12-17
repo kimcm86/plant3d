@@ -843,12 +843,15 @@ RULES
       /* 밸브에 붙은 구간의 치수가 밸브 규격 길이 절반보다도 작으면(예: 라벨 글자를 '14'로 잘못 읽음) 있을 수 없는 값 → 버림 */
       if (s.ocr && !s.okLen && (fV(s) || fV(pvx))) { const vx = fV(s) ? s : pvx, VL0 = stdVLen(r, fV(s) ? si : si - 1, vx); if (VL0 && +s.ocr.v < VL0 / 2 - 1) { s.ocrBad = s.ocr; delete s.ocr; } }
       const vInv = (fV(s) || fV(pvx)) && !s.ocr && !!W.nums && !W.ocrRun; /* 도면 치수를 다 읽은 뒤에만 */
-      if (!(s._pt < 15) && !vInv) return;
       const pv0 = si > 0 ? r.steps[si - 1] : null;
+      /* 피팅(엘보·티) 둘이 바로 맞붙음: 사이 용접점 1개 = 둘 사이 맞대기 용접(배관 없음). 배관이 있으면 용접점이 2개 */
+      const FIT = k => ['elbow', 'tee', 'tee_in'].includes(k), e0b = Math.max(0.12, 4 / (s._pt || 1)), e1b = Math.min(0.88, 1 - 4 / (s._pt || 1)), inW = s._wd.filter(t => t > e0b && t < e1b);
+      const ff = si > 0 && FIT(pv0.t) && FIT(s.t) && inW.length === 1 && inW[0] > 0.25 && inW[0] < 0.75;
+      if (!(s._pt < 15) && !vInv && !(ff && s._pt < 30)) return;
       if (s.rollSeg || (s.e45 && s.eang == null) || (pv0 && pv0.e45 && pv0.eang == null)) return; // 경사 구간 각도가 정해진 뒤에
       /* 끝 용접점: 비율 12% 또는 끝에서 4pt 안 (짧은 토막 끝의 ⋎ 표시는 점이 선 끝보다 조금 안쪽에 찍힘) */
       const e0 = Math.max(0.12, 4 / (s._pt || 1)), e1 = Math.min(0.88, 1 - 4 / (s._pt || 1));
-      if (s._wd.filter(t => t > e0 && t < e1).length > (vInv ? 1 : 0)) return; /* 사이에 용접점이 있으면 배관이 있음 → 물어봄 (밸브 맞붙음은 피팅-플랜지 용접 1개까지) */
+      if (s._wd.filter(t => t > e0 && t < e1).length > (vInv || ff ? 1 : 0)) return; /* 사이에 용접점이 있으면 배관이 있음 → 물어봄 (밸브 맞붙음은 피팅-플랜지 용접 1개까지) */
       if (['flange', 'valve'].includes(s.t) && !s.okType) return;
       const n = npsAt(ri, si);
       /* 라인 끝 짧은 토막 + 끝 용접점 + 엘보 = 엘보 자체(다음 장·기존 배관과 그 용접점에서 맞대기) → 엘보 중심-끝 길이 */
