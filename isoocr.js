@@ -34,7 +34,8 @@
 
   function segDist(m, p, q) { const dx = q[0] - p[0], dy = q[1] - p[1], L2 = dx * dx + dy * dy || 1; let t = ((m[0] - p[0]) * dx + (m[1] - p[1]) * dy) / L2; t = Math.max(0, Math.min(1, t)); return Math.hypot(m[0] - p[0] - t * dx, m[1] - p[1] - t * dy); }
   // 회전(도)·기울임 조합: 아이소 글자는 축 방향으로 눕고 30° 기울어져 있음
-  const VARS = [[-30, -0.577], [30, 0.577], [0, 0], [90, -0.577], [-90, 0.577], [-30, 0.577], [30, -0.577]];
+  /* 세로 글자는 놓인 면(X-Y·Z-Y)에 따라 기울임 방향이 둘 → 둘 다 (예: 아래에서 위로 쓴 1600이 반대 기울임이라 못 읽던 문제) */
+  const VARS = [[-30, -0.577], [30, 0.577], [0, 0], [90, -0.577], [-90, 0.577], [-30, 0.577], [30, -0.577], [-90, -0.577], [90, 0.577]];
 
   /* segs: [[a,b],...] 페이지 좌표(pt). region: [x0,y0,x1,y1] (생략하면 전체) */
 
@@ -167,8 +168,14 @@
     const foot = tip => { let best = null;
       segs.forEach(q => { if (q.isFill) return; const a = q[0], b = q[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 5) return; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; if (Math.abs(e[0] * u[0] + e[1] * u[1]) > 0.94) return; /* 치수선과 나란한 선은 보조선 아님 */
         const w = [tip[0] - a[0], tip[1] - a[1]], tt = w[0] * e[0] + w[1] * e[1]; if (Math.abs(w[0] * e[1] - w[1] * e[0]) > 1.2 || tt < -3 || tt > L + 3) return;
-        /* 보조선은 화살촉에서 배관 쪽으로 뻗음 → 그 쪽(긴 쪽)으로만, 보조선 길이 + 배관과 띄운 틈(40pt)까지 */
-        const sg = L - tt > tt ? 1 : -1, reach = Math.max(L - tt, tt) + 40;
+        /* 보조선은 화살촉에서 배관 쪽으로 뻗음 → 그 쪽(긴 쪽)으로만, 보조선 길이 + 배관과 띄운 틈(40pt)까지.
+           보조선이 다른 배관을 지나며 끊겨 그려진 경우(배관 우선 표기)는 한 줄로 이어진 다음 토막까지 길이에 넣음 */
+        const chain = sg => { let reach = sg > 0 ? L - tt : tt;
+          for (let it = 0; it < 4; it++) { const fe = [tip[0] + e[0] * sg * reach, tip[1] + e[1] * sg * reach]; const nx = segs.find(z => { if (z.isFill || z === q) return false; const zl = Math.hypot(z[1][0] - z[0][0], z[1][1] - z[0][1]); if (zl < 2) return false; const ez = [(z[1][0] - z[0][0]) / zl, (z[1][1] - z[0][1]) / zl]; if (Math.abs(ez[0] * e[1] - ez[1] * e[0]) > 0.03) return false;
+              return [z[0], z[1]].some(P0 => { const w2 = [P0[0] - fe[0], P0[1] - fe[1]], al = (w2[0] * e[0] + w2[1] * e[1]) * sg; return al > 0.5 && al < 14 && Math.abs(w2[0] * e[1] - w2[1] * e[0]) < 0.8; }); });
+            if (!nx) break; const far = [nx[0], nx[1]].map(P0 => ((P0[0] - tip[0]) * e[0] + (P0[1] - tip[1]) * e[1]) * sg); reach = Math.max(reach, ...far); }
+          return reach; };
+        const rP = chain(1), rN = chain(-1), sg = rP >= rN ? 1 : -1, reach = Math.max(rP, rN) + 40; /* 보조선이 끊겨 있어도 이어진 토막까지 세어 더 긴 쪽(배관 쪽)으로 */
         /* 보조선 연장이 배관(이 방향과 나란한 경로 선)과 만나는 곳 */
         lines.forEach(([p0, p1]) => { const lL = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (lL < 2) return; const lu = [(p1[0] - p0[0]) / lL, (p1[1] - p0[1]) / lL]; if (Math.abs(lu[0] * u[0] + lu[1] * u[1]) < 0.985) return;
           const den = e[0] * lu[1] - e[1] * lu[0]; if (Math.abs(den) < 0.2) return; const k = ((p0[0] - tip[0]) * lu[1] - (p0[1] - tip[1]) * lu[0]) / den, F = [tip[0] + e[0] * k, tip[1] + e[1] * k];
@@ -231,6 +238,27 @@
       const alt = cands.find(o => o.ri === c.ri && o.si === c.si && o.ni !== c.ni && nums[o.ni].v !== n.v && !used.has(o.ni));
       s.ocr = { v: n.v, c: n.c, p: n.p, h: n.h, amb: !!(alt && alt.sc - c.sc < 8), off: !!c.off }; if (c.gap) s.ocr.gap = c.gap; /* 측정 구간 끝이 경로 점에서 떨어진 거리(pt) [앞, 뒤] — 밸브 면까지 잰 치수 판단에 씀 */
     });
+    /* 이어진 치수(체인): 한 구간을 치수 여러 개가 이어서 잼(배관 이음 용접마다 6000·6000·3000…, 벤트 자리 150+1200 등) → 합이 그 구간 길이.
+       보조선으로 찾은 측정 구간이 이 구간 위에서 빈틈 없이 이어져 처음부터 끝까지 덮을 때만 */
+    route.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
+      const p0 = si === 0 ? r._p0 : r.steps[si - 1]._p, p1 = s._p; if (!p0 || !p1 || s.rollSeg) return;
+      const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (L < 8) return; const u = [(p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L], sa = Math.atan2(u[1], u[0]) * 180 / Math.PI;
+      const adiff = (x, y) => { let q = Math.abs(((x - y) % 180 + 180) % 180); return Math.min(q, 180 - q); };
+      const sp = [];
+      nums.forEach((n, ni) => { if (adiff(n.ang, sa) > 18 || !(n.v > 0)) return; const z = numSpan(n, u, arrows, segs, lines); if (!z) return;
+        const f = z.map(F => [((F[0] - p0[0]) * u[0] + (F[1] - p0[1]) * u[1]), Math.abs((F[0] - p0[0]) * u[1] - (F[1] - p0[1]) * u[0])]); if (f.some(x => x[1] > 3)) return;
+        const lo = Math.min(f[0][0], f[1][0]), hi = Math.max(f[0][0], f[1][0]); if (lo < -4 || hi > L + 4 || hi - lo < 3) return; sp.push({ ni, lo, hi }); });
+      if (sp.length < 2) return; sp.sort((x, y) => x.lo - y.lo);
+      const pv = si > 0 ? r.steps[si - 1] : null, tIn = pv && pv.t === 'valve' ? 22 : 3, tOut = s.t === 'valve' ? 22 : 3;
+      /* 처음부터: 겹치지 않고 이어지는 사슬 하나 고르기 */
+      const ch = []; let cur = null; for (const z of sp) { if (!ch.length) { if (z.lo > tIn) break; ch.push(z); cur = z.hi; continue; } if (Math.abs(z.lo - cur) < 3) { ch.push(z); cur = z.hi; } else if (z.lo > cur + 3) break; }
+      if (ch.length < 2 || Math.abs(L - cur) > tOut) return;
+      const vs = ch.map(z => nums[z.ni]); if (s.ocr && !ch.some(z => nums[z.ni].v === s.ocr.v && Math.hypot(nums[z.ni].p[0] - s.ocr.p[0], nums[z.ni].p[1] - s.ocr.p[1]) < 1)) { if (s.ocr.gap && Math.abs(s.ocr.gap[0]) < 3 && Math.abs(s.ocr.gap[1]) < 3) return; }
+      /* 사슬 숫자를 다른 구간에 잘못 붙였던 것은 떼어냄 */
+      route.runs.forEach(r2 => r2.steps.forEach(s2 => { if (s2 !== s && s2.ocr && vs.some(n => Math.hypot(n.p[0] - s2.ocr.p[0], n.p[1] - s2.ocr.p[1]) < 1)) delete s2.ocr; }));
+      ch.forEach(z => used.add(z.ni));
+      s.ocr = { v: vs.reduce((a, n) => a + n.v, 0), c: Math.min(...vs.map(n => n.c)), p: vs[0].p, h: vs[0].h, sum: vs.map(n => n.v), ps: vs.map(n => n.p), gap: [ch[0].lo, L - cur], cb: ch.slice(0, -1).map(z => z.hi) }; /* cb: 사슬 이음 자리(pt, 구간 시작에서) — 벤트·계기 가지 자리 */
+    }));
     // 밸브 면간 치수(F-F): 밸브 자리에 놓인, 아직 안 쓴 짧은 치수 → 앞뒤 치수는 밸브 '면'까지 잰 것
     route.runs.forEach(r => r.steps.forEach((s, si) => {
       if (s.t !== 'valve' || !s._p) return; const p0 = si === 0 ? r._p0 : r.steps[si - 1]._p; if (!p0) return;
@@ -337,9 +365,9 @@
     if (has(/PLUG/)) return 'PLUG V/V';
     if (has(/CONT|CTRL|CV/)) return 'CONTROL V/V';
     if (has(/STRA/)) return 'STRAINER';
+    if (has(/TEE|^T[EF]{1,2} /)) return 'TEE'; /* 'TEE RED'(축소 티)가 레듀서로 잡히지 않게 티를 먼저 */
     if (has(/RED|CONC|ECC/)) return 'REDUCER';
     if (has(/ELB|EL9|EL4|90|45/)) return 'ELBOW';
-    if (has(/TEE/)) return 'TEE';
     if (has(/CAP/)) return 'CAP';
     if (has(/COUP|CPLG/)) return 'COUPLING';
     if (has(/UNION/)) return 'UNION';
@@ -401,7 +429,7 @@
         const cv = t => { if (t == null) return null; const v = parseFloat(String(t).replace(',', '.')); if (isDN || (DN2[v] && v >= 15 && !/\//.test(t))) return DN2[v] != null ? DN2[v] : null; return npsOf(t + '"'); };
         let size = m ? cv(m[1]) : null, size2 = m && m[2] ? cv(m[2]) : null;
         let qty = parseFloat(qT.replace(',', '.')); if (/MM/i.test(qT) || (cat === 'PIPE' && qty > 60 && !/M\b/i.test(qT))) qty = Math.round(qty) / 1000;
-        last = { code: idT, cat, olk: cat === 'OLET' ? (/SOCK|SOL\b/i.test(desc) ? 'sol' : /THREAD|TOL\b/i.test(desc) ? 'tol' : /NIP/i.test(desc) ? 'nip' : 'wol') : undefined, sizeTxt: sT, size, size2, qty: qty || null, desc, c: 99, rect: [left, L.cy - lineH / 2, right, L.cy + lineH / 2] };
+        last = { code: idT, cat, olk: cat === 'OLET' ? (/SOCK|SOL\b|SW\b/i.test(desc + ' ' + idT) ? 'sol' : /THREAD|TOL\b/i.test(desc) ? 'tol' : /NIP/i.test(desc) ? 'nip' : 'wol') : undefined, sizeTxt: sT, size, size2, qty: qty || null, desc, c: 99, rect: [left, L.cy - lineH / 2, right, L.cy + lineH / 2] };
         rows.push(last);
       }
       const ok = rows.filter(r => r.cat && r.size != null);
@@ -492,7 +520,7 @@
     const lab = (key, re, skip) => { for (const l of find(re)) { const v = valueIn(l, skip || re); if (v) { out[key] = v; return; } } };
     // 'LINE' 다음 'NO.'
     for (const l of find(/^LINE$/)) { const no = U.find(x => /^NO/.test(x.u) && Math.abs(x.cy - l.cy) < 2 && x.x0 > l.x1 - 1 && x.x0 - l.x1 < 15); if (!no) continue; const v = valueIn(no, /^(LINE|NO\.?)$/); if (v) { out.line_no = v.replace(/\s+/g, ''); break; } }
-    for (const l of find(/^SHT|^SHEET|^STA?C|^SH[A-Z]?\.?N/)) {
+    for (const l of find(/^SHT|^SHEET|^STA?C|^SH[A-Z]?\.?N|^S[HT][O0]?\.?(NO)?\.?$/)) { /* 작은 글자 'SHT.NO.'를 'STO.' 등으로 읽어도 */
       let m = null; const c = cellAt(G, l.cx, l.cy);
       if (c.every(x => Math.abs(x) < 1e8)) m = (await readCell(segs, [l.x1 + 0.3, c[1], c[2], c[3]], '0123456789/', 10)).t.match(/(\d+)\s*\/\s*(\d+)/);
       if (!m) { const v = valueIn(l, /^(SHT|SHEET|NO|STAC)/); m = v.match(/(\d+)\s*\/\s*(\d+)/) || v.match(/(\d+)\s+OF\s+(\d+)/i); }
@@ -577,5 +605,5 @@
     await setP(w, '0123456789', 11);
     return res;
   }
-  window.P3DOCR = { _wa: T => wordAngles(T, VARS), readBOMText, catDesc, setText, readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
+  window.P3DOCR = { _wa: T => wordAngles(T, VARS), _span: numSpan, readBOMText, catDesc, setText, readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
 })();

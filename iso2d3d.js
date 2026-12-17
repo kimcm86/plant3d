@@ -242,7 +242,7 @@ RULES
             st.cur = f.after; st.cen = C; break;
           }
           case 'valve': {
-            const vt = p.vt || 'gate', conn = p.conn === 'bw' ? 'bw' : 'flg';
+            const vt = p.vt || 'gate', conn = ['bw', 'sw', 'thd'].includes(p.conn) ? p.conn : 'flg'; /* 소구경 소켓웰드(SW)·나사(THD) 밸브도 */
             const vn = +p.vnps || st.nps; // 밸브가 배관보다 작을 수 있음 (예: 3/4" 배관에 1/2" 밸브)
             const ex = { pos: [0, 0, 0], axis: d, nps: vn, vt, conn, face: 'RF' };
             if (p.tag) ex.tag = p.tag;
@@ -267,6 +267,10 @@ RULES
             const bd = p.branch;
             if (!DIRS.includes(bd) || !perp(d, bd)) { errs.push({ ri, si, msg: '분기 방향이 현재 방향과 직각이 아님' }); return; }
             const n2 = +p.nps2 || st.nps;
+            if (p.olet) { /* 올렛(소콜렛·웰돌렛 등): 본관은 끊지 않고 지나가며, 가지는 올렛 출구에서 시작 */
+              const o = mk('olet', { pos: C, axis: d, branch: bd, nps: st.nps, nps2: n2, kind: p.olet }); let fr = add3(C, bd, 60);
+              try { const q = P.ports(o).find(x => x.n === '분기') || P.ports(o)[0]; if (q) fr = q.p.slice(); } catch (e) { }
+              if (p.id) tees[p.id] = { center: C, free: fr, freeDir: bd, freeNps: n2, olet: true }; break; }
             const t = mk('tee', { pos: [0, 0, 0], axis: d, branch: bd, nps: st.nps, nps2: n2 });
             const h = t.len / 2; t.pos = R1(add3(C, d, -h)); pipeTo(t.pos, si);
             st.cur = add3(C, d, h); st.cen = C;
@@ -874,6 +878,10 @@ RULES
       const t = ((oc.p[0] - l.a[0]) * v[0] + (oc.p[1] - l.a[1]) * v[1]) / (lv * lv), dd = Math.abs((oc.p[0] - l.a[0]) * v[1] - (oc.p[1] - l.a[1]) * v[0]) / lv;
       if (t < -0.05 || t > 1.05 || dd > 14) return; if (!best || dd < best.dd) best = { dd, l }; });
     if (!best) return false;
+    /* 치수선이 배관을 지나며 끊겨 그려졌으면(배관 우선 표기) 한 줄로 이어진 토막들을 합쳐 치수선 전체로 */
+    { const v0 = [best.l.b[0] - best.l.a[0], best.l.b[1] - best.l.a[1]], vl = Math.hypot(v0[0], v0[1]), uu = [v0[0] / vl, v0[1] / vl], pj = q => (q[0] - best.l.a[0]) * uu[0] + (q[1] - best.l.a[1]) * uu[1], off = q => Math.abs((q[0] - best.l.a[0]) * uu[1] - (q[1] - best.l.a[1]) * uu[0]);
+      let lo = 0, hi = vl, ch = true; for (let it = 0; it < 6 && ch; it++) { ch = false; ML.forEach(l => { if (l === best.l || off(l.a) > 0.8 || off(l.b) > 0.8) return; const a0 = Math.min(pj(l.a), pj(l.b)), b0 = Math.max(pj(l.a), pj(l.b)); if (b0 > hi && a0 < hi + 12 && a0 > lo) { hi = b0; ch = true; } if (a0 < lo && b0 > lo - 12 && b0 < hi) { lo = a0; ch = true; } }); }
+      if (lo < 0 || hi > vl) best = { dd: best.dd, l: { a: [best.l.a[0] + uu[0] * lo, best.l.a[1] + uu[1] * lo], b: [best.l.a[0] + uu[0] * hi, best.l.a[1] + uu[1] * hi] } }; }
     // 밸브 쪽 치수선 끝 → 그 끝의 보조선을 따라 배관 위 점으로
     const e = [best.l.a, best.l.b].sort((p, q) => side === 'in' ? pr(q) - pr(p) : pr(p) - pr(q))[0];
     // 그 끝 근처(±8pt)에서 치수선과 만나는 보조선 (화살표 때문에 치수선 끝과 보조선이 몇 pt 떨어질 수 있음)
@@ -1511,7 +1519,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
   async function wBuild() {
     prepBuild(); /* 시작 끝 블라인드(도면 BOM에 남은 블라인드) · 끝 너머 인라인 부품 */
     const b = buildRoute(W.R, W.src);
-    { const ol = oletize(b.objs, W.bom); if (ol.length) (b.notes = b.notes || []).push({ lv: 'info', msg: '도면 BOM의 올렛 ' + ol.length + '개를 가지 자리에 넣었습니다 (' + ol.map(o => nf(o.nps) + '×' + nf(o.nps2)).join(', ') + ')' }); } W.bErrs = (b.errs || []).concat(b.notes || []);
+    { const ol = oletize(b.objs, W.bom); if (ol.length) (b.notes = b.notes || []).push({ lv: 'info', msg: '도면 BOM의 올렛 ' + ol.length + '개를 가지 자리에 넣었습니다 (' + ol.map(o => nf(o.nps) + '×' + nf(o.nps2)).join(', ') + ')' }); (W.ventNote || []).forEach(m => (b.notes = b.notes || []).push({ lv: 'warn', msg: m + ' — 위치·방향 확인' })); } W.bErrs = (b.errs || []).concat(b.notes || []);
     const tt = W.title || {}, me = { ln: W.R.line_no || tt.line_no || '', sht: tt.sht || null, of: tt.of || null };
     const ends = openEnds(W.R);
     // 도면에서 읽은 'SEE 2/3' 표시를 가까운 끝에 붙임
@@ -1521,7 +1529,9 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
       W.shift = null; W.placed = null;
       const c0 = W.cands[0], c1 = W.cands[1];
       if (c0 && (!c1 || c0.sc > c1.sc)) { W.shift = c0.shift; W.placed = { kind: 'join', lab: c0.lab, e: c0.e.lab, i: 0 }; }
+      else if (c0 && c1) W.joinTie = W.cands.filter(c => c.sc === c0.sc).length; /* 이을 끝 후보가 같은 점수 — 'SEE DWG' 표시를 못 읽어 어느 끝인지 모름 → 묻기 */
     }
+    if (W.joinTie && !W.placed) (b.notes = b.notes || []).push({ lv: 'warn', msg: '같은 라인의 다른 장과 이을 끝 후보가 ' + W.joinTie + '개로 같습니다 (SEE DWG 표시를 못 읽음) — 이 장 검토 화면의 "이어 붙일 곳"에서 고르세요' }); W.bErrs = (b.errs || []).concat(b.notes || []);
     if (W.shift) b.objs.forEach(o => { if (o.pos) o.pos = o.pos.map((v, i) => Math.round((v + W.shift[i]) * 10) / 10); });
     P.removeWhere(o => o.src === W.src);
     if (b.objs.length) P.loadModel(Object.assign(b, { name: W.f.name.replace(/\.pdf$/i, ''), keepPos: !!W.shift }));
@@ -1869,17 +1879,59 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
       const ub = W.R.runs.reduce((n, r, i) => n + r.steps.filter((x, j) => x.t === 'end' && x.end === 'blind' && eq(npsAt(i, j))).length, 0);
       if (nb > ub) r0.startBlind = true; } } }
     inlResolve();
+    ventBranches();
+  }
+  /* 벤트·드레인 가지 (도면 BOM에 올렛 + 같은 크기 밸브·캡이 있을 때): 배관 옆 작은 크기 표기(3/4" 등) 자리에 가지를 만듦.
+     자리 = 표기에서 가장 가까운 배관 구간 위, 이어진 치수(150+1200 등)의 이음 자리가 가까우면 그 치수값 그대로. 방향 = 그 자리에서 뻗은 가지 선. 
+     가지 = 올렛 → 니플(BOM 길이, 없으면 75) → 밸브 → 니플 → 나사 캡 (현장 관례) */
+  function ventBranches() {
+    const R = W.R, bm = W.bom; if (!bm || !bm.rows || !W.ext || R.runs.some(r => r._vent)) return;
+    const qty = r => +r.qty || 1, lo = r => Math.min(+r.size || 99, +r.size2 || 99), sz = r => +r.size || +r.size2;
+    const ol = bm.rows.filter(r => r.cat === 'OLET'); if (!ol.length) return;
+    const segs = (W.ext._pg && W.ext._pg.segs) || [], AXS = { '+X': [0.866, 0.5], '-X': [-0.866, -0.5], '+Z': [-0.866, 0.5], '-Z': [0.866, -0.5], '+Y': [0, -1], '-Y': [0, 1] };
+    const bys = new Map(); ol.forEach(r => { const z = lo(r); if (z < 99) bys.set(z, (bys.get(z) || 0) + qty(r)); });
+    let k = 0; W.ventNote = [];
+    bys.forEach((n, z) => {
+      const eq = a => a != null && Math.abs(+a - z) < 0.01;
+      const nV = bm.rows.filter(r => /V\/V|VALVE/.test(r.cat) && eq(sz(r))).reduce((a, r) => a + qty(r), 0), nC = bm.rows.filter(r => r.cat === 'CAP' && eq(sz(r))).reduce((a, r) => a + qty(r), 0);
+      const nipL = (() => { const r = bm.rows.find(x => x.cat === 'NIPPLE' && eq(sz(x)) && /L\s*=\s*\d+/.test(x.desc || '')); return r ? +(/L\s*=\s*(\d+)/.exec(r.desc)[1]) : 75; })();
+      const labs = sizeLabels(W).filter(l => l.b == null && eq(l.a)); let placed = 0;
+      labs.forEach(L => { if (placed >= n) return;
+        let best = null; segsOf(W).forEach(g => { if (!(npsAt(g.ri, g.si) > z)) return; const v = [g.b[0] - g.a[0], g.b[1] - g.a[1]], l2 = v[0] * v[0] + v[1] * v[1]; if (l2 < 4) return; const t = Math.max(0, Math.min(1, ((L.p[0] - g.a[0]) * v[0] + (L.p[1] - g.a[1]) * v[1]) / l2)), q = [g.a[0] + v[0] * t, g.a[1] + v[1] * t], d = Math.hypot(L.p[0] - q[0], L.p[1] - q[1]); if (d < 45 && (!best || d < best.d)) best = { g, t, q, d, Lp: Math.sqrt(l2) }; });
+        if (!best) return; const { g } = best, r = R.runs[g.ri], st = r.steps[g.si]; if (!(+st.d > 0)) return;
+        /* 자리: 이어진 치수의 이음 자리(25pt 안) → 그 값, 없으면 그림 비율 */
+        let x = null, est = true; const oc = st.ocr; if (oc && oc.cb && oc.sum) { let bi = -1, bd = 25; oc.cb.forEach((c, i) => { const dd = Math.abs(c - best.t * best.Lp); if (dd < bd) { bd = dd; bi = i; } }); if (bi >= 0) { x = oc.sum.slice(0, bi + 1).reduce((a, v) => a + v, 0); est = false; best.q = [g.a[0] + (g.b[0] - g.a[0]) * oc.cb[bi] / best.Lp, g.a[1] + (g.b[1] - g.a[1]) * oc.cb[bi] / best.Lp]; } }
+        if (x == null) x = Math.round(+st.d * best.t / 10) * 10; if (!(x > 20 && x < +st.d - 20)) return;
+        /* 방향: 그 자리 근처에서 배관과 다른 축으로 뻗은 선 */
+        const sd = dirBefore(g.ri, g.si), own = sd.slice(1), sc = {};
+        segs.forEach(q => { if (q.isFill) return; const a = Math.hypot(q[0][0] - best.q[0], q[0][1] - best.q[1]), b = Math.hypot(q[1][0] - best.q[0], q[1][1] - best.q[1]), Lq = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]); if (Lq < 3 || Math.min(a, b) > 9) return;
+          const far = a < b ? q[1] : q[0], v = [far[0] - best.q[0], far[1] - best.q[1]], vl = Math.hypot(v[0], v[1]) || 1;
+          DIRS.forEach(D => { if (D.slice(1) === own) return; const c = (v[0] * AXS[D][0] + v[1] * AXS[D][1]) / vl; if (c > 0.985) sc[D] = (sc[D] || 0) + Lq; }); });
+        let dir = Object.keys(sc).sort((p, q) => sc[q] - sc[p])[0];
+        if (!dir) { const v = [L.p[0] - best.q[0], L.p[1] - best.q[1]]; dir = DIRS.filter(D => D.slice(1) !== own).sort((p, q) => (v[0] * AXS[q][0] + v[1] * AXS[q][1]) - (v[0] * AXS[p][0] + v[1] * AXS[p][1]))[0]; }
+        const id = 'VB' + (++k), tee = { t: 'tee', d: x, id, branch: dir, nps2: z, okLen: true, auto: est ? 'est' : 'ocr', _vent: 1, _p: best.q };
+        if (est) tee.est = true; st.d = Math.round((+st.d - x) * 10) / 10; r.steps.splice(g.si, 0, tee);
+        const vr = bm.rows.find(x => /V\/V|VALVE/.test(x.cat) && eq(sz(x))) || {}, vd = (vr.desc || '').toUpperCase(), vconn = /THD|NPT|SCRD|THREAD/.test(vd) ? 'thd' : /\bRF\b|RFSF|\bFF\b|FLG|FLANGE/.test(vd) ? 'flg' : 'sw', vtp = /GLOB/.test(vr.cat || '') ? 'globe' : /BALL/.test(vr.cat || '') ? 'ball' : /CHEC/.test(vr.cat || '') ? 'check' : 'gate';
+        let vl = 0; try { vl = +P.dflen({ type: 'valve', nps: z, vt: vtp, conn: vconn, cls: 150 }) || 0; } catch (e) { } if (!vl) vl = 80;
+        const olk = (ol.find(x => Math.abs(lo(x) - z) < 0.01) || {}).olk || (/SOCK|SOL/.test(((ol[0] || {}).code || '') + ' ' + ((ol[0] || {}).desc || '')) ? 'sol' : 'sol'); tee.olet = olk;
+        let th = 0; try { const q = P.ports({ type: 'olet', pos: [0, 0, 0], axis: '+X', branch: '+Y', nps: npsAt(g.ri, g.si), nps2: z, kind: olk }).find(x => x.n === '분기'); th = q ? Math.abs(q.p[1]) : 0; } catch (e) { } if (!th) th = 60;
+        const hasV = placed < nV, steps = hasV ? [{ t: 'valve', d: Math.round(th + nipL + vl / 2), vt: vtp, conn: vconn, okLen: true, auto: 'fit' }, { t: 'end', d: Math.round(vl / 2 + nipL), end: placed < nC ? 'cap' : 'open', okLen: true, auto: 'fit' }] : [{ t: 'end', d: Math.round(th + nipL), end: placed < nC ? 'cap' : 'open', okLen: true, auto: 'fit' }];
+        R.runs.push({ id: 'V' + k, start: { tee: id }, dir, nps: z, steps, _vent: 1 }); placed++;
+        W.ventNote.push((g.ri + 1) + '-' + (g.si + 1) + ' ' + nf(z) + ' 벤트 가지(올렛·밸브·캡)를 ' + (est ? '그림 비율로 어림한' : '도면 치수') + ' 자리(' + x + 'mm)에 넣었습니다');
+      });
+    });
   }
   /* 도면 BOM에 올렛(웰돌렛·소콜렛 등)이 있으면, 같은 가지 크기의 축소 티 중 BOM 티 수를 넘는 것을 올렛으로 */
   function oletize(objs, bom) {
     if (!bom || !bom.rows || !P.teeToOlet) return [];
     const eq = (a, b) => a != null && b != null && Math.abs(+a - +b) < 0.01, out = [];
     const ol = bom.rows.filter(r => r.cat === 'OLET' && (r.size || r.size2));
-    const bys = new Map(); ol.forEach(r => { const z2 = r.size2 || r.size, k = String(z2); const e = bys.get(k) || { z2, n: 0, kind: r.olk || 'wol', z: r.size2 ? r.size : null }; e.n += (+r.qty || 1); bys.set(k, e); });
+    const bys = new Map(); ol.forEach(r => { /* 올렛 크기는 '가지×본관'(3/4"×4")·'본관×가지' 둘 다 씀 → 작은 쪽이 가지 */ const a = +r.size || null, b = +r.size2 || null, z2 = a && b ? Math.min(a, b) : (a || b), k = String(z2); const e = bys.get(k) || { z2, n: 0, kind: r.olk || 'wol', z: a && b ? Math.max(a, b) : null }; e.n += (+r.qty || 1); bys.set(k, e); });
     bys.forEach(e => {
       const tees = objs.filter(o => o.type === 'tee' && eq(o.nps2 || o.nps, e.z2) && +o.nps2 < +o.nps && (!e.z || eq(o.nps, e.z)));
       const bt = bom.rows.filter(r => r.cat === 'TEE' && eq(r.size2, e.z2)).reduce((a, r) => a + (+r.qty || 1), 0);
-      let n = Math.min(e.n, tees.length - bt);
+      const have = objs.filter(o => o.type === 'olet' && eq(o.nps2 || o.nps, e.z2)).length; /* 이미 올렛으로 만든 것(벤트 가지 등)은 빼고 */
+      let n = Math.min(e.n - have, tees.length - bt);
       for (const t of tees) { if (n <= 0) break; const r = P.teeToOlet(objs, t, e.kind); if (r) { n--; out.push(r.olet); } }
     });
     return out;
