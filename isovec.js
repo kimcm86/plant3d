@@ -256,6 +256,8 @@
       const endsHere = Math.min(Math.abs(xi.sm - m.s0), Math.abs(xi.sm - m.s1)) < 3; // 틈 자리에서 끝나는 선 = 꺾임·티 배관
       return endsHere;
     });
+    /* 틈의 한쪽 끝이 다른 배관 선 바로 위 = 그 토막은 그 배관에서 시작(티 가지)하거나 끝남 → 건너편 토막(캡·플랜지 기호를 지나)과 잇지 않음 */
+    const crossEnd = (l, g0, g1) => g1 - g0 > 4 && cand.some(m => { if (m.ax === l.ax || m.len < 10) return false; const xi = isect(l, m); if (!xi || xi.sm < m.s0 + 2 || xi.sm > m.s1 - 2) return false; return Math.abs(xi.sl - g0) < 1.5 || Math.abs(xi.sl - g1) < 1.5; });
     const gk = {};
     cand.forEach(l => { const k = l.ax + '|' + Math.round(l.off / 0.5); (gk[k] = gk[k] || []).push(l); });
     // 틈 안에 기호(밸브 등) 획이 있는가: 배관을 가로지르는 짧은 선 2개 이상
@@ -282,7 +284,7 @@
         /* 틈 안에 배관 선 위로 칠한 도형(웰드넥 허브 ◀▶·오리피스 플랜지 쌍 등)이 있으면 기호 → 잇기 */
         /* 칠한 허브가 틈 양쪽에 다 있어야(◀▶ 맞댄 플랜지 쌍) — 치수선 화살촉(한쪽만)과 구별 */
         const fillIn = (l, g0, g1) => { const ss = fillM.filter(d => Math.abs(d[0] * l.n[0] + d[1] * l.n[1] - l.off) < 2.5).map(d => d[0] * l.u[0] + d[1] * l.u[1]), h = (g1 - g0) * 0.45; return ss.filter(v => v > g0 - 1 && v < g0 + h).length >= 2 && ss.filter(v => v > g1 - h && v < g1 + 1).length >= 2; };
-        link.push(g >= 22 ? 'no' : g <= 2.5 ? 'weld' : g > 6 && g < 16 && arr[i].len >= 10 && arr[i + 1].len >= 10 && fillIn(arr[i], g0, g1) ? 'symF' : symGap(arr[i], g0, g1) ? 'sym' : dotIn(arr[i], g0, g1) ? 'weld' : crossGap(arr[i], g0, g1) ? 'no' : passGap(arr[i], g0, g1) ? 'pass' : 'empty');
+        link.push(g >= 22 ? 'no' : g <= 2.5 ? 'weld' : g > 6 && g < 16 && arr[i].len >= 10 && arr[i + 1].len >= 10 && fillIn(arr[i], g0, g1) ? 'symF' : crossEnd(arr[i], g0, g1) ? 'no' : symGap(arr[i], g0, g1) ? 'sym' : dotIn(arr[i], g0, g1) ? 'weld' : crossGap(arr[i], g0, g1) ? 'no' : passGap(arr[i], g0, g1) ? 'pass' : 'empty');
       }
       // 2) 빈 틈으로 3조각 이상 이어지는 줄 = 점선/일점쇄선(기존 배관·중심선) → 배관 후보에서 뺌
       let i0 = 0;

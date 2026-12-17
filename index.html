@@ -366,7 +366,16 @@ function iso(mode){lastIso=mode;
  const callout=(c,txt,dv0)=>{const W0=wd(txt)*9*1.02+4;let best=null;[dv0,[.8,-.5],[.8,.3],[-.8,-.5],[-.8,.3],[.25,-1],[.25,1],[-.25,-1],[-.25,1]].forEach((dv,di)=>[38,58,80].forEach(L=>{const e=[c[0]+dv[0]*L,c[1]+dv[1]*L],x0=dv[0]>=0?e[0]+2:e[0]-2-W0,b=[x0,e[1]-7,x0+W0,e[1]+4];let pen=bxPen(b)+(L-38)*.4+(di?3:0);for(let k=1;k<5;k++){const q=[c[0]+dv[0]*L*k/5,c[1]+dv[1]*L*k/5];PS0.forEach(g=>{if(sgD(q,g[0],g[1])<3)pen+=8})}if(!best||pen<best.pen)best={pen,dv,L,b}}));
   const dv=best.dv,Lk=best.L;bxAdd(best.b);const tip=P2(c,dv,[0,0],7,0),mid=[c[0]+dv[0]*Lk*.58-dv[1]*8,c[1]+dv[1]*Lk*.58+dv[0]*8],e=[c[0]+dv[0]*Lk,c[1]+dv[1]*Lk],ar=[mid[0]-tip[0],mid[1]-tip[1]],al=Math.hypot(ar[0],ar[1])||1,au=[ar[0]/al,ar[1]/al],an=[-au[1],au[0]];
   return`<path d='M${f1(e[0])},${f1(e[1])} Q${f1(mid[0])},${f1(mid[1])} ${f1(tip[0])},${f1(tip[1])}' fill='none' stroke='#111' stroke-width='.8'/><polygon points='${[tip,[tip[0]+au[0]*7+an[0]*2.5,tip[1]+au[1]*7+an[1]*2.5],[tip[0]+au[0]*7-an[0]*2.5,tip[1]+au[1]*7-an[1]*2.5]].map(q=>q.map(f1).join(',')).join(' ')}' fill='#111'/><text x='${f1(e[0]+(dv[0]>=0?3:-3))}' y='${f1(e[1]+3)}' font-size='9' text-anchor='${dv[0]>=0?'start':'end'}' fill='#111'>${E(txt)}</text>`};
- cp.forEach(({x,pts,ex})=>{s+=pl(pts);ex.forEach(l=>{s+=pl(l)});
+ /* 배관끼리 화면에서 엇갈려 지나가면(연결 아님) 뒤쪽 배관 선을 그 자리에서 살짝 끊음 — 앞쪽 선은 그대로 (현장 ISO 관례, 치수선과 같은 방식). 티·엘보처럼 이어진 곳은 끝점이라 해당 없음 */
+ const XSG=[];cp.forEach(c=>[c.pts].concat(c.ex).forEach(l=>{for(let i=0;i<l.length-1;i++)XSG.push([l[i],l[i+1]])}));
+ const nvw=p=>{const h=50,a=tf(p),J=[0,1,2].map(i=>{const q=p.slice();q[i]+=h;const b=tf(q);return[(b[0]-a[0])/h,(b[1]-a[1])/h]}),r1=J.map(v=>v[0]),r2=J.map(v=>v[1]),n=[r1[1]*r2[2]-r1[2]*r2[1],r1[2]*r2[0]-r1[0]*r2[2],r1[0]*r2[1]-r1[1]*r2[0]];return n[1]<0?n.map(v=>-v):n};
+ const xgaps=(a,b)=>{const A=tf(a),B=tf(b),d=[B[0]-A[0],B[1]-A[1]],L=Math.hypot(d[0],d[1]);if(L<6)return[];const out=[];
+  XSG.forEach(([c,e])=>{if(c===a||e===b||(c===b&&e===a))return;const C=tf(c),E=tf(e),f=[E[0]-C[0],E[1]-C[1]],M=Math.hypot(f[0],f[1]);if(M<6)return;const den=d[0]*f[1]-d[1]*f[0];if(Math.abs(den)/(L*M)<.17)return;
+   const t=((C[0]-A[0])*f[1]-(C[1]-A[1])*f[0])/den,u=((C[0]-A[0])*d[1]-(C[1]-A[1])*d[0])/den;if(t*L<4||(1-t)*L<4||u*M<4||(1-u)*M<4)return;
+   const P=[0,1,2].map(i=>a[i]+(b[i]-a[i])*t),Q=[0,1,2].map(i=>c[i]+(e[i]-c[i])*u),D=[0,1,2].map(i=>P[i]-Q[i]);if(Math.hypot(...D)<1)return;const n=nvw(P);if(D[0]*n[0]+D[1]*n[1]+D[2]*n[2]<0)out.push(t*L)});return out.sort((x,y)=>x-y)};
+ const plx=l=>{const G=3.6;let cur=[tf(l[0])],o='';const flush=()=>{if(cur.length>1)o+=`<polyline points='${cur.map(q=>q.map(f1).join(',')).join(' ')}' fill='none' stroke='#111' stroke-width='1.3' stroke-linejoin='miter'/>`;cur=[]};
+  for(let i=0;i<l.length-1;i++){const A=tf(l[i]),B=tf(l[i+1]),L=Math.hypot(B[0]-A[0],B[1]-A[1]),P=t=>[A[0]+(B[0]-A[0])*t/L,A[1]+(B[1]-A[1])*t/L];xgaps(l[i],l[i+1]).forEach(g=>{cur.push(P(Math.max(0,g-G)));flush();cur=[P(Math.min(L,g+G))]});cur.push(B)}flush();return o};
+ cp.forEach(({x,pts,ex})=>{s+=plx(pts);ex.forEach(l=>{s+=plx(l)});
   const a=tf(pts[0]),b=tf(pts[pts.length-1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],d=[b[0]-a[0],b[1]-a[1]],h=Math.hypot(d[0],d[1]),u=h>.5?[d[0]/h,d[1]/h]:[1,0],n=[-u[1],u[0]],t=x.type;
   const d3=DIR[x.axis]||V(1,0,0),us=scr(d3),vert=Math.abs(d3.y)>.9,pu=vert?[.866,-.5]:[0,-1],wv=vert?[-.866,.5]:wAxis(d3);
   let r=Math.atan2(d[1],d[0])*180/Math.PI;if(r>90)r-=180;if(r<-90)r+=180;
