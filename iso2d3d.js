@@ -1041,7 +1041,7 @@ RULES
   }
   /* 도면 크게 보기: 원본 PDF를 화면 크기에 맞춰 그때그때 선명하게 다시 그림 (확대해도 깨지지 않음). 휠 = 확대·축소(마우스 자리 기준), 끌기 = 이동, 두 손가락 = 확대
      '읽은 결과 겹쳐 보기'를 켜면 읽은 엘보(E)·티(T)·밸브(V)·플랜지(F)·레듀서(R) 자리에 번호를 붙여 도면과 개수·위치를 맞춰 볼 수 있음 */
-  async function wBig() {
+  async function wBig(at0) {
     const w = W; if (!w || !w.f || w.f.type !== 'application/pdf') return;
     const L = await P.pdfLib(), doc = await L.getDocument({ data: new Uint8Array(await w.f.blob.arrayBuffer()) }).promise, page = await doc.getPage(1), v1 = page.getViewport({ scale: 1 });
     document.getElementById('pvw') && document.getElementById('pvw').remove();
@@ -1071,7 +1071,9 @@ RULES
     const redraw = () => { box.querySelector('#pvz').textContent = Math.round(z / (Math.min(cv.width / dpr / v1.width, cv.height / dpr / v1.height)) * 100) + '%'; quick(); clearTimeout(tmr); tmr = setTimeout(sharp, 140); };
     const zoomAt = (k, cx, cy) => { const nz = Math.max(0.2, Math.min(40, z * k)); k = nz / z; ox = cx - (cx - ox) * k; oy = cy - (cy - oy) * k; z = nz; redraw(); };
     const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-    size(); fit(); redraw();
+    size(); fit();
+    if (at0) { /* 작은 그림에서 누른 자리를 가운데로, 그 배율에서 시작 */ const r = cv.getBoundingClientRect(); z = z * (at0.k || 3); ox = r.width / 2 - at0.p[0] * z; oy = r.height / 2 - at0.p[1] * z; }
+    redraw();
     cv.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = at(e); zoomAt(Math.exp(-Math.max(-80, Math.min(80, e.deltaY)) * 0.0022), x, y); }, { passive: false });
     const P0 = new Map(); let pin = null;
     cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); P0.set(e.pointerId, at(e)); cv.style.cursor = 'grabbing'; if (P0.size === 2) { const [a, b] = [...P0.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z }; } };
@@ -1087,6 +1089,10 @@ RULES
     box.querySelector('.pvbar').onclick = e => { const b = e.target.closest('[data-pv]'); if (!b) return; const k = b.dataset.pv, c = [cv.clientWidth / 2, cv.clientHeight / 2];
       if (k === 'x') close(); else if (k === 'in') zoomAt(1.4, ...c); else if (k === 'out') zoomAt(1 / 1.4, ...c); else if (k === 'fit') { fit(); redraw(); } else if (k === 'ov') { ov = !ov; b.classList.toggle('on', ov); redraw(); } };
   }
+  /* 작은 도면 그림에서 Ctrl+휠(확대 방향) 또는 두 번 누르기 → 그 자리를 크게 보기로 */
+  const wzAt = e => { const cv = $('wzcv'); if (!cv || !W || !W.vt) return null; const b = cv.getBoundingClientRect(), c = [(e.clientX - b.left) * cv.width / b.width, (e.clientY - b.top) * cv.height / b.height]; return [(c[0] / W.vt.sc + W.vt.x0) / W.vt.K, (c[1] / W.vt.sc + W.vt.y0) / W.vt.K]; };
+  document.addEventListener('wheel', e => { if (!e.ctrlKey || !e.target || e.target.id !== 'wzcv' || e.deltaY >= 0) return; const p = wzAt(e); if (!p) return; e.preventDefault(); wBig({ p, k: 3 }).catch(() => { }); }, { passive: false, capture: true });
+  document.addEventListener('dblclick', e => { if (!e.target || e.target.id !== 'wzcv') return; const p = wzAt(e); if (!p) return; e.preventDefault(); wBig({ p, k: 3 }).catch(() => { }); }, true);
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-wzbig]')) { e.preventDefault(); e.stopPropagation(); wBig().catch(err => alert('도면을 열지 못했습니다: ' + err.message)); } }, true);
   function wView(pts, mode, marks, drag) {
     // 질문 대상 부분을 확대해서 그린다 (표시는 옅게)
@@ -1212,7 +1218,7 @@ RULES
     const pct = Math.round(idx / total * 100);
     P.ov('3D로 바꾸기 — ' + W.f.name, `<div class="wz">
  <div class="wzhd"><div class="wzbar"><i style="width:${q.phase === 'done' ? 100 : pct}%"></i></div><span class="mut">${q.phase === 'done' ? '완료' : idx + ' / ' + total}</span></div>
- <div class="wzmain"><button class="wzbig" data-wzbig title="도면을 화면 가득 선명하게 — 휠로 확대·축소, 끌어서 이동, Esc로 닫기">🔍 도면 크게 보기</button><canvas id="wzcv" width="1100" height="560"></canvas><canvas id="wzmini" width="220" height="150"></canvas></div>
+ <div class="wzmain"><button class="wzbig" data-wzbig title="도면을 화면 가득 선명하게 — 휠로 확대·축소, 끌어서 이동, Esc로 닫기 (작은 그림에서 Ctrl+휠·두 번 누르기도 됨)">🔍 도면 크게 보기</button><canvas id="wzcv" width="1100" height="560"></canvas><canvas id="wzmini" width="220" height="150"></canvas></div>
  <h3 class="wzq" id="wzq0">${title}</h3>${W.ocrRun ? `<p class="wzocrb">⏳ <span id="wzocr">${E(W.ocrMsg || '도면 치수 읽는 중…')}</span> — 다 읽으면 길이가 자동으로 채워집니다.</p>` : ''}${body}
  <div class="row wzft"><button data-wz="back"${W.hist.length ? '' : ' disabled'}>← 이전</button><span style="flex:1"></span>${B && !B.run && W.batchI != null ? '' /* 목록으로 = 오른쪽 위 '← 확인 목록' (같은 단추 두 개 두지 않음) */ : '<button data-att="back">그만두기</button>'}<button data-wz="adv" class="ghost">고급 편집</button></div>
  <div id="wzmsg" class="mut"></div></div>`);
