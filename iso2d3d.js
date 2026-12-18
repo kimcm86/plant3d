@@ -1165,7 +1165,7 @@ RULES
  <div class="wzhd"><div class="wzbar"><i style="width:${q.phase === 'done' ? 100 : pct}%"></i></div><span class="mut">${q.phase === 'done' ? '완료' : idx + ' / ' + total}</span></div>
  <div class="wzmain"><canvas id="wzcv" width="1100" height="560"></canvas><canvas id="wzmini" width="220" height="150"></canvas></div>
  <h3 class="wzq" id="wzq0">${title}</h3>${W.ocrRun ? `<p class="wzocrb">⏳ <span id="wzocr">${E(W.ocrMsg || '도면 치수 읽는 중…')}</span> — 다 읽으면 길이가 자동으로 채워집니다.</p>` : ''}${body}
- <div class="row wzft"><button data-wz="back"${W.hist.length ? '' : ' disabled'}>← 이전</button><span style="flex:1"></span>${B && !B.run && W.batchI != null ? '<button data-bt="res">← 일괄 변환 결과</button>' : '<button data-att="back">그만두기</button>'}<button data-wz="adv" class="ghost">고급 편집</button></div>
+ <div class="row wzft"><button data-wz="back"${W.hist.length ? '' : ' disabled'}>← 이전</button><span style="flex:1"></span>${B && !B.run && W.batchI != null ? '' /* 목록으로 = 오른쪽 위 '← 확인 목록' (같은 단추 두 개 두지 않음) */ : '<button data-att="back">그만두기</button>'}<button data-wz="adv" class="ghost">고급 편집</button></div>
  <div id="wzmsg" class="mut"></div></div>`);
     $('iso3').hidden = true; $('isop').hidden = true;
     const marks = q.phase === 'size' ? (R.cands || []).filter(c => dist2(c, R.runs[0]._p0) > 1) : null;
@@ -1553,7 +1553,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
 ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 있습니다 (예: 앞 부품과 길이가 겹침). 3D를 보고 이상하면 "이전 단계로" 돌아가 길이를 고치거나, 고급 편집에서 확인하세요.</p>` : ''}
 <div class="wzb"><button data-wz="see3d" class="pri big">3D로 보기</button><button data-wz="seeiso" class="big">원본 ↔ 다시 만든 ISO 나란히</button></div>
 <div id="wzjoin"></div><div id="wzrv"></div><div id="wzbom"></div>
-<div class="row wzft"><button data-wz="again">← 이전 단계로 (답 고치기)</button>${B && !B.run && W.batchI != null ? '<button data-bt="res">← 일괄 변환 결과</button>' : ''}<span style="flex:1"></span><button data-wz="adv" class="ghost">고급 편집</button></div></div>`);
+<div class="row wzft"><button data-wz="again">← 이전 단계로 (답 고치기)</button><span style="flex:1"></span><button data-wz="adv" class="ghost">고급 편집</button></div></div>`);
     $('iso3').hidden = true; $('isop').hidden = true;
     W.built = ids; W.atBuild = true;
     try { W.clsCode = P.clsAuto ? P.clsAuto(ids) : null; } catch (e) { W.clsCode = null; }
