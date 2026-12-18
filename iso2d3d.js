@@ -99,14 +99,27 @@ RULES
   const teeMh = (t, h) => { try { return (t.ce || 'bw') === 'bw' && +t.nps2 && +t.nps2 < +t.nps && P.teeM && P.teeM(t.nps, t.nps2) || h; } catch (e) { return h; } };
   /* 크기별 플랜지 종류 고르기 (검토·질문 끝·일괄 목록 어디서나 같은 단추): data-fks="그림번호|크기|종류" */
   const FKN = { wn: '웰드넥(WN)', sw: '소켓웰드(SW)', so: '슬립온(SO)' }, fkLab = n => ({ 0.5: '1/2"', 0.75: '3/4"', 1.25: '1-1/4"', 1.5: '1-1/2"', 2.5: '2-1/2"' })[+n] || (+n + '"');
-  function fkPickHtml(R, ns, bi) { if (!R || !ns || !ns.length) return ''; const by = R.fkBy || {}, u = R.fkU || {};
+  /* 3D에 플랜지가 들어가는 자리 (W === w 일 때): [{ri, si, nps, lab, ph, no, p}] — si −1 = 배관 시작 끝 */
+  function fkLocs(w) { if (!w || W !== w) return []; let b = null; try { b = buildRoute(w.R, w.src); } catch (e) { return []; }
+    return (b.fls || []).map(z => { const r = w.R.runs[z.ri]; if (!r) return null; const rn = w.R.runs.length > 1 ? (z.ri + 1) + '번 배관 ' : '';
+      if (z.si < 0) { const s0 = r.start || {}, eq = !!(s0.equip || s0.nozzle); return Object.assign(z, { lab: rn + (eq ? '시작 (장치 노즐)' : '시작 끝'), ph: null, no: r.startFl && !eq ? 'start' : null, p: r._p0 }); }
+      const st = r.steps[z.si]; if (!st) return null; const a = (z.ri + 1) + '-' + (z.si + 1), t = st.t;
+      const lab = t === 'end' ? a + ' 배관 끝' : t === 'flange' ? a + ' 플랜지 이음' : t === 'valve' ? a + ' 밸브 양쪽' : t === 'equip' ? a + ' 장치 연결' : a;
+      const ph = t === 'end' ? 'end' : t === 'flange' || t === 'valve' ? 'type' : null; return Object.assign(z, { lab, ph, no: ph ? 'q' : null, p: st._p }); }).filter(Boolean); }
+  /* 크기별 종류 단추 + 그 크기 플랜지가 있는 자리(누르면 도면에서 보임) + '플랜지 아님' */
+  function fkPickHtml(R, ns, bi, fl) { if (!R || !ns || !ns.length) return ''; const by = R.fkBy || {}, u = R.fkU || {}, B0 = bi == null ? '' : bi;
     return `<div class="fkp">${ns.map(n => { const cur = fkOf(R, n), src = Object.keys(u).some(z => Math.abs(+z - n) < 0.01) ? '직접 고름' : Object.keys(by).some(z => Math.abs(+z - n) < 0.01) ? '도면 BOM' : R.fk ? '직접 고름' : '관례';
-      return `<div class="fkr"><b>${fkLab(n)}</b>${Object.keys(FKN).map(k => `<button class="${cur === k ? 'on' : ''}" data-fks="${bi == null ? '' : bi}|${n}|${k}">${FKN[k]}</button>`).join('')}<span class="mut">${src}</span></div>`; }).join('')}</div>`; }
+      const L = (fl || []).map((z, k) => [z, k]).filter(([z]) => Math.abs(z.nps - n) < 0.01);
+      return `<div class="fkr"><b>${fkLab(n)}</b>${Object.keys(FKN).map(k => `<button class="${cur === k ? 'on' : ''}" data-fks="${B0}|${n}|${k}">${FKN[k]}</button>`).join('')}<span class="mut">${src}</span></div>${L.length ? `<div class="fkw"><span class="mut">자리</span>${L.map(([z, k]) => `<span class="fkl"><button class="lnk" data-fkl="${B0}|${k}|go" title="도면에서 이 자리 보기">📍 ${E(z.lab)}</button>${z.no ? `<button class="fkn" data-fkl="${B0}|${k}|no" title="${z.no === 'start' ? '플랜지가 아니면 배관 시작 끝을 용접·기존 배관 연결로 바꿉니다' : '그 자리 질문을 열어 플랜지 대신 다른 것(기존 배관 연결·캡·밸브 종류 등)을 고릅니다'}">플랜지 아님${z.no === 'start' ? '' : ' ▸ 다른 것 고르기'}</button>` : ''}</span>`).join('')}</div>` : ''}`; }).join('')}</div>`; }
+  /* 일괄 목록: 플랜지 종류 항목 다시 계산 (자리·종류가 바뀐 뒤) */
+  function fkRefresh(it, done) { if (!it || !it.W) return; const w0 = W; W = it.W; let f2 = null; try { f2 = review(it.W).find(f => f.fkPick) || null; } catch (e) { } W = w0;
+    const j = (it.flags || []).findIndex(f => f.fkPick); if (j < 0) return; if (!f2) { it.flags[j].done = true; it.flags[j].why = '플랜지 없음 (모두 "플랜지 아님"으로 바꿈)'; delete it.flags[j].fkPick; return; }
+    Object.assign(it.flags[j], { why: f2.msg, fks: f2.fks, fls: f2.fls, lv: f2.lv }); if (done || f2.lv === 'info') it.flags[j].done = true; }
   function fkApply(R, n, k) { R.fkU = R.fkU || {}; Object.keys(R.fkU).forEach(z => { if (Math.abs(+z - n) < 0.01) delete R.fkU[z]; }); R.fkU[n] = k;
     R.runs.forEach(r => r.steps.forEach(st => { if (st.auto === 'fit') { st.okLen = false; delete st.auto; } })); /* 맞붙은 길이(규격)는 종류에 따라 다시: 소켓·슬립온이면 니플 */ }
   function buildRoute(R, src) {
-    const out = [], errs = [], cnt = {};
-    let id = 1;
+    const out = [], errs = [], cnt = {}, fls = []; /* fls: 플랜지가 들어간 자리(구간) — 플랜지 종류 안내에 '어디'를 보여 주려고 */
+    let id = 1, atS = null;
     const LN = R.line_no || '';
     const R1 = v => v.map(x => Math.round(x * 10) / 10);
     const add3 = (p, k, s) => { const d = P.DIR[k]; return [p[0] + d.x * s, p[1] + d.y * s, p[2] + d.z * s]; };
@@ -120,6 +133,7 @@ RULES
       if (['valve', 'flange', 'tee', 'reducer', 'cap', 'coupling'].includes(type) && ex.len == null) o.len = P.dflen(o);
       if (o.pos) o.pos = R1(o.pos);
       if (src) o.src = src;
+      if (type === 'flange' && atS && !fls.some(z => z.ri === atS.ri && z.si === atS.si && Math.abs(z.nps - +o.nps) < 0.01)) fls.push({ ri: atS.ri, si: atS.si, nps: +o.nps });
       out.push(o);
       return o;
     };
@@ -166,6 +180,7 @@ RULES
     const runsIn = (R.runs || []).filter(r => r && Array.isArray(r.steps));
 
     function doRun(r, ri) {
+      atS = { ri, si: -1 };
       const s = r.start || 'origin';
       let P0, cen, dir = r.dir, nps = +r.nps || +R.nps || 4;
       if (s === 'origin' || (s && s.xyz)) { P0 = (s && s.xyz) || [0, 1000, 0]; cen = P0; }
@@ -225,7 +240,7 @@ RULES
       }
       let ended = false;
       (r.steps || []).forEach((p, si) => {
-        const n0 = out.length;
+        const n0 = out.length; atS = { ri, si };
         if (ended) { errs.push({ ri, si, msg: '끝 다음에 있는 항목은 무시됨' }); return; }
         const D = +p.d || 0, d = st.dir, C = add3(st.cen, d, D);
         p._c = C; p._din = d; p._nps = st.nps;
@@ -363,7 +378,7 @@ RULES
       if (!pp) return; base = { ln: u.ln || pp.ln || LN }; const sp = mk('support', { pos: u.pos, axis: pp.axis, nps: pp.nps, sk: u.k || 'shoe', h: 100 }); sp.host = pp.id; });
     if (supPend.length) errs.push({ lv: 'info', msg: '도면의 서포트 기호 ' + supPend.length + '개를 배관에 놓았습니다 (종류는 기호 모양으로 추정)' });
     const dm = { title: R.title || '', nt: (R.notes || []).join(' ') };
-    return { name: R.title || R.line_no || 'ISO 변환 모델', ln: LN, objs: out, cnt, dm, errs: errs.filter(e => e.lv !== 'info'), notes: errs.filter(e => e.lv === 'info') };
+    return { name: R.title || R.line_no || 'ISO 변환 모델', ln: LN, objs: out, cnt, dm, fls, errs: errs.filter(e => e.lv !== 'info'), notes: errs.filter(e => e.lv === 'info') };
   }
 
   /* ---------------- 도면 이미지 준비 (전체 1장 + 4등분 확대 4장) ---------------- */
@@ -796,9 +811,8 @@ RULES
     return ks.length === 1 ? ks[0] : null;
   }
   /* 질문 끝 화면: 이 도면 플랜지 종류(크기별) — 바로 바꿀 수 있게 */
-  function wFkSec() { const R = W.R; if (!R.runs.some(r => r.steps.some(s => s.t === 'flange' || s.t === 'valve' || s.end === 'flange' || s.guess === 'flange'))) return '';
-    const ns = [...new Set([].concat(...R.runs.map((r, ri) => r.steps.map((s, si) => npsAt(ri, si)))))].filter(n => n > 0).sort((a, b) => a - b);
-    return `<div class="fks"><div><b>플랜지 종류</b> <span class="mut">— 도면 BOM에 없으면 관례(1-1/2" 이하 소켓웰드, 2" 이상 웰드넥). 다르면 크기별로 고르세요</span></div>${fkPickHtml(R, ns)}</div>`; }
+  function wFkSec() { const fl = fkLocs(W); if (!fl.length) return ''; const ns = [...new Set(fl.map(z => z.nps))].sort((a, b) => a - b);
+    return `<div class="fks"><div><b>플랜지 종류</b> <span class="mut">— 도면 BOM에 없으면 관례(1-1/2" 이하 소켓웰드, 2" 이상 웰드넥). 📍 자리를 누르면 도면에 보입니다. 다르면 종류를 고르거나 "플랜지 아님"</span></div>${fkPickHtml(W.R, ns, null, fl)}</div>`; }
   function npsAt(ri, si) {
     const R = W.R, r = R.runs[ri]; let n = +r.nps || +R.nps || 4;
     r.steps.slice(0, si).forEach(x => { if (x.t === 'reducer' && +x.nps2) n = +x.nps2; });
@@ -1114,7 +1128,11 @@ RULES
     wzPan = { c: wzC(e), v: Object.assign({}, W.vcur), moved: false, id: e.pointerId }; }, true);
   document.addEventListener('pointermove', e => { if (!wzPan || e.pointerId !== wzPan.id) return; const cv = $('wzcv'); if (!cv) { wzPan = null; return; } const c = wzC(e), dx = c[0] - wzPan.c[0], dy = c[1] - wzPan.c[1];
     if (!wzPan.moved && Math.hypot(dx, dy) < 4) return; wzPan.moved = true; cv.style.cursor = 'grabbing'; const v = wzPan.v, k = v.w / cv.width; W.vz = { x0: v.x0 - dx * k, y0: v.y0 - dy * k, w: v.w, h: v.h }; wzRe(); e.stopImmediatePropagation(); }, true);
-  document.addEventListener('pointerup', e => { if (!wzPan || e.pointerId !== wzPan.id) return; const m = wzPan.moved; wzPan = null; const cv = $('wzcv'); if (cv) cv.style.cursor = ''; if (m) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('pointerup', e => { if (!wzPan || e.pointerId !== wzPan.id) return; const m = wzPan.moved; wzPan = null; const cv = $('wzcv'); if (cv) cv.style.cursor = W && W._pick ? 'crosshair' : ''; if (m) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+    if (W && W._pick && W.vt && e.target && e.target.id === 'wzcv') { /* 자리 찍어 넣기: 누른 점(도면 좌표)에 부품 넣고 3D 다시 만들기 */ e.stopImmediatePropagation(); const c = wzC(e), pk = W._pick; let pt = [(c[0] / W.vt.sc + W.vt.x0) / W.vt.K, (c[1] / W.vt.sc + W.vt.y0) / W.vt.K], snap = false;
+      (pk.cands || []).forEach(q => { const t = W.vt.T2(q); if (Math.hypot(t[0] - c[0], t[1] - c[1]) < 30) { pt = q; snap = true; } }); /* 빨간 원(후보)을 누르면 그 자리 */
+      let r; try { r = bmAddAt(pk.c, pk.z, pt, snap); } catch (er) { r = { err: '넣지 못했습니다: ' + er.message }; } if (r.err) { const mm = $('wzbmm'); if (mm) { mm.textContent = r.err; mm.className = 'bad'; } return; }
+      W._pick = null; (W.userAdds = W.userAdds || []).push(r.msg); wBuild(); } }, true);
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-wzz]'); if (!b || !W) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.wzz;
     if (k === 'in') wzZoom(1 / 1.4); else if (k === 'out') wzZoom(1.4); else if (k === 'fit') { W.vz = null; wzRe(); } else if (k === 'all') { const cv = $('wzcv'), bw = W.big.width, bh = W.big.height, asp = cv.width / cv.height; let w = bw, h = bh; if (w / h > asp) h = w / asp; else w = h * asp; W.vz = { x0: (bw - w) / 2, y0: (bh - h) / 2, w, h }; wzRe(); } }, true);
   async function wzSharp(w0, key, v) { try { if (!w0._pdfP) { const L = await P.pdfLib(); w0._pdfP = L.getDocument({ data: new Uint8Array(await w0.f.blob.arrayBuffer()) }).promise.then(d => d.getPage(1)); }
@@ -1251,7 +1269,7 @@ RULES
     P.ov('3D로 바꾸기 — ' + W.f.name, `<div class="wz">
  <div class="wzhd"><div class="wzbar"><i style="width:${q.phase === 'done' ? 100 : pct}%"></i></div><span class="mut">${q.phase === 'done' ? '완료' : idx + ' / ' + total}</span></div>
  <div class="wzmain"><div class="wzzb"><button data-wzz="in" title="확대">＋</button><button data-wzz="out" title="축소">－</button><button data-wzz="fit" title="질문 자리 맞춤">맞춤</button><button data-wzz="all" title="도면 전체">전체</button><span id="wzzp"></span><span class="wzzh">휠: 확대·축소 · 끌기: 이동</span></div><canvas id="wzcv" width="1100" height="560"></canvas><canvas id="wzmini" width="220" height="150"></canvas></div>
- <h3 class="wzq" id="wzq0">${title}</h3>${W.ocrRun ? `<p class="wzocrb">⏳ <span id="wzocr">${E(W.ocrMsg || '도면 치수 읽는 중…')}</span> — 다 읽으면 길이가 자동으로 채워집니다.</p>` : ''}${body}
+ <h3 class="wzq" id="wzq0">${title}</h3>${W._fkNo && W._fkNo === q.ri + ':' + q.si + ':' + q.phase ? '<p class="wzfkn">플랜지가 아니라면 아래에서 맞는 것을 고르세요 (예: 기존 배관에 연결 / 용접, 캡, 소켓·나사 밸브). 고르면 그 자리 3D를 다시 만듭니다.</p>' : ''}${W.ocrRun ? `<p class="wzocrb">⏳ <span id="wzocr">${E(W.ocrMsg || '도면 치수 읽는 중…')}</span> — 다 읽으면 길이가 자동으로 채워집니다.</p>` : ''}${body}
  <div class="row wzft"><button data-wz="back"${W.hist.length ? '' : ' disabled'}>← 이전</button><span style="flex:1"></span>${B && !B.run && W.batchI != null ? '' /* 목록으로 = 오른쪽 위 '← 확인 목록' (같은 단추 두 개 두지 않음) */ : '<button data-att="back">그만두기</button>'}<button data-wz="adv" class="ghost">고급 편집</button></div>
  <div id="wzmsg" class="mut"></div></div>`);
     $('iso3').hidden = true; $('isop').hidden = true;
@@ -1612,7 +1630,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
   async function wBuild() {
     prepBuild(); /* 시작 끝 블라인드(도면 BOM에 남은 블라인드) · 끝 너머 인라인 부품 */
     const b = buildRoute(W.R, W.src);
-    { const ol = oletize(b.objs, W.bom); if (ol.length) (b.notes = b.notes || []).push({ lv: 'info', msg: '도면 BOM의 올렛 ' + ol.length + '개를 가지 자리에 넣었습니다 (' + ol.map(o => nf(o.nps) + '×' + nf(o.nps2)).join(', ') + ')' }); (W.ventNote || []).forEach(m => (b.notes = b.notes || []).push({ lv: 'warn', msg: m + ' — 위치·방향 확인' })); } W.bErrs = (b.errs || []).concat(b.notes || []);
+    { const ol = oletize(b.objs, W.bom); if (ol.length) (b.notes = b.notes || []).push({ lv: 'info', msg: '도면 BOM의 올렛 ' + ol.length + '개를 가지 자리에 넣었습니다 (' + ol.map(o => nf(o.nps) + '×' + nf(o.nps2)).join(', ') + ')' }); (W.userAdds || []).forEach(m => (b.notes = b.notes || []).push({ lv: 'info', msg: '직접 넣음: ' + m })); (W.ventNote || []).forEach(m => (b.notes = b.notes || []).push({ lv: 'warn', msg: m + ' — 위치·방향 확인', p: ((W.ventPts || []).find(v => v.msg === m) || {}).p })); } W.bErrs = (b.errs || []).concat(b.notes || []);
     const tt = W.title || {}, me = { ln: W.R.line_no || tt.line_no || '', sht: tt.sht || null, of: tt.of || null };
     const ends = openEnds(W.R);
     // 도면에서 읽은 'SEE 2/3' 표시를 가까운 끝에 붙임
@@ -1710,6 +1728,64 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     return keep;
   }
   // 도면 위 배관 구간들 (그림 좌표) — 크기 표기를 가장 가까운 구간에 붙임
+  /* ===== 검토 항목에서 바로 확인·고치기 (BOM 빠짐/많음, 엘보 수): 도면에서 찾기 · 자리 찍어 넣기 · 3D 자리 보기 ===== */
+  const isVc = c => /V\/V|VALVE/.test(c || '');
+  function bmLocOk(c) { return isVc(c) || /^ELBOW/.test(c || '') || ['FLANGE', 'CAP', 'TEE', 'REDUCER'].includes(c); }
+  function bmCanAdd(c) { return isVc(c) || ['CAP', 'OLET', 'FLANGE', 'BLIND FLANGE'].includes(c); }
+  function bmName(b) { return (CATK[b.c] || b.c) + (b.z ? ' ' + nf(b.z) : ''); }
+  /* 3D에 그 부품이 들어간 자리 */
+  function bmLocs(c, z) { const R = W.R, eqz = n => z == null || z === '' || Math.abs(+n - +z) < 0.01, L = [];
+    if (c === 'FLANGE') return fkLocs(W).filter(q => eqz(q.nps));
+    R.runs.forEach((r, ri) => r.steps.forEach((s, si) => { const a = (ri + 1) + '-' + (si + 1), n = npsAt(ri, si);
+      if (isVc(c) && s.t === 'valve' && eqz(n)) L.push({ ri, si, ph: 'type', lab: a + ' 밸브', p: s._p, no: 'q' });
+      else if (/^ELBOW/.test(c) && s.t === 'elbow') L.push({ ri, si, ph: null, lab: a + ' 엘보', p: s._p });
+      else if (c === 'CAP' && s.t === 'end' && s.end === 'cap' && eqz(n)) L.push({ ri, si, ph: 'end', lab: a + ' 캡', p: s._p, no: 'q' });
+      else if (c === 'TEE' && s.t === 'tee' && !s.olet && !s._vent) L.push({ ri, si, ph: 'branch', lab: a + ' 티', p: s._p });
+      else if (c === 'REDUCER' && s.t === 'reducer') L.push({ ri, si, ph: 'rsize', lab: a + ' 레듀서', p: s._p }); }));
+    return L; }
+  /* 도면에서 그 부품이 있을 만한 자리: 같은 크기 표기 + 아직 3D에 안 쓴 밸브·캡 기호 */
+  function bmCands(c, z) { const out = [], A = (W.ext && W.ext._A) || {}, used = [].concat(...W.R.runs.map(r => r.steps.map(s => s._p))).filter(Boolean), far = p => !used.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 16);
+    const add = (p, why) => { if (p && !out.some(q => Math.hypot(q.p[0] - p[0], q.p[1] - p[1]) < 12)) out.push({ p, why }); };
+    const S = segsOf(W), nearR = p => S.some(g => dSeg2(p, g.a, g.b) < 150); /* 배관 근처만 (BOM 표·표제란 글자 빼기) */
+    if (z) { try { sizeLabels(W).filter(l => l.b == null && Math.abs(+l.a - +z) < 0.01 && nearR(l.p)).forEach(l => add(l.p, nf(z) + ' 표기')); } catch (e) { } }
+    if (isVc(c)) (A.valves || []).forEach(p => { if (far(p)) add(p, '밸브 기호'); });
+    if (c === 'CAP') (A.caps || []).forEach(p => { if (far(p)) add(p, '캡 기호'); });
+    return out; }
+  /* 사용자가 누른 도면 점 pt에 부품 넣기 → { msg } 또는 { err } */
+  function bmAddAt(c, z, pt, snap) { const R = W.R, tol = snap ? 120 : 45; let best = null;
+    segsOf(W).forEach(g => { const v = [g.b[0] - g.a[0], g.b[1] - g.a[1]], l2 = v[0] * v[0] + v[1] * v[1]; if (l2 < 4) return; const t = Math.max(0, Math.min(1, ((pt[0] - g.a[0]) * v[0] + (pt[1] - g.a[1]) * v[1]) / l2)), q = [g.a[0] + v[0] * t, g.a[1] + v[1] * t], d = Math.hypot(pt[0] - q[0], pt[1] - q[1]); if (!best || d < best.d) best = { g, t, q, d }; });
+    const endNear = () => { let e = null; R.runs.forEach((r, ri) => r.steps.forEach((s, si) => { if (s.t !== 'end' || !s._p) return; const d = Math.hypot(s._p[0] - pt[0], s._p[1] - pt[1]); if (d < 60 && (!e || d < e.d)) e = { ri, si, s, d }; })); return e; };
+    if (c === 'CAP' || c === 'FLANGE' || c === 'BLIND FLANGE') { const e = endNear(); const main = e ? npsAt(e.ri, e.si) : null;
+      if (e && (!z || Math.abs(main - +z) < 0.01)) { e.s.end = c === 'CAP' ? 'cap' : c === 'FLANGE' ? 'flange' : 'blind'; e.s.okEnd = true; return { msg: (e.ri + 1) + '-' + (e.si + 1) + ' 배관 끝을 ' + bmName({ c, z }) + '(으)로 바꿨습니다' }; } }
+    if (!best || best.d > tol) return { err: '배관 선 가까이를 눌러 주세요 (휠로 확대하면 정확히 누르기 쉽습니다)' };
+    const main = npsAt(best.g.ri, best.g.si);
+    if (z && +z < main - 0.01) { /* 작은 가지: 올렛(+밸브)(+캡) — 도면 BOM에서 아직 3D에 없는 만큼 */
+      let L = []; try { L = bomCompare(W.bom, P.bom(W.built)); } catch (e) { } const eqz = a => a != null && Math.abs(+a - +z) < 0.01;
+      const mV = isVc(c) || L.some(x => isVc(x.c) && eqz(x.z) && x.d > x.m), mC = c === 'CAP' || L.some(x => x.c === 'CAP' && eqz(x.z) && x.d > x.m);
+      const m = ventAt(+z, best.q, mV, mC, true); return m ? { msg: m } : { err: '그 자리에는 가지를 넣을 수 없습니다 — 구간 끝(엘보·티)에서 조금 떨어진 배관 위를 누르세요' }; }
+    if (isVc(c)) { const r = R.runs[best.g.ri], st = r.steps[best.g.si], D = +st.d || 0, x = Math.round(D * best.t / 10) * 10; if (!(x > 30 && x < D - 30)) return { err: '구간 끝에서 조금 떨어진 배관 위를 누르세요' };
+      const vt = /GLOB/.test(c) ? 'globe' : /CHECK/.test(c) ? 'check' : /BALL/.test(c) ? 'ball' : /BFLY/.test(c) ? 'butterfly' : /PLUG/.test(c) ? 'plug' : /CONTROL/.test(c) ? 'control' : 'gate';
+      r.steps.splice(best.g.si, 0, { t: 'valve', d: x, vt, conn: main >= 2 ? 'flg' : 'sw', okType: true, okVsize: true, okLen: true, est: true, auto: 'est', _p: best.q, _user: 1 }); st.d = Math.round((D - x) * 10) / 10;
+      return { msg: (best.g.ri + 1) + '-' + (best.g.si + 1) + ' 배관에 ' + bmName({ c, z }) + '를 누른 자리(그림 비율 ' + x + 'mm)에 넣었습니다 — 도면 치수로 길이 확인' }; }
+    return { err: '이 부품은 자리 찍기로 넣을 수 없습니다 — 고급 편집에서 넣으세요' }; }
+  /* 검토 항목 아래 단추 */
+  function bmBtns(b, bi) { if (!b) return ''; const B0 = bi == null ? '' : bi, k = encodeURIComponent(b.c) + '|' + (b.z == null ? '' : b.z), o = [];
+    if (/^ELBOW/.test(b.c)) b = Object.assign({}, b, { loc: 1, n: 0 }); /* 엘보는 넣을 수 없음 → 3D 엘보 자리를 도면과 비교 */
+    if (b.n > 0 || (b.n == null && !b.loc)) { o.push(bmCanAdd(b.c) ? `<button class="fkb" data-bma="${B0}|add|${k}">📍 도면에서 찾아 넣기</button>` : `<button class="lnk" data-bma="${B0}|find|${k}">📍 도면에서 찾기</button>`); }
+    if ((b.n < 0 || b.loc) && bmLocOk(b.c)) o.push(`<button class="lnk" data-bma="${B0}|loc|${k}">📍 3D에 들어간 자리 보기</button>`);
+    return o.length ? `<span class="bma">${o.join('')}</span>` : ''; }
+  /* 도면 화면(질문 끝)에서 찾기·넣기·자리 패널 */
+  function bmPanel(act, c, z) { const b = { c, z }, el = $('wzq0'); if (!el) return; const old = $('wzbm'); if (old) old.remove(); W._pick = null; W._bmL = null; W.vz = null;
+    let h = '', pts = [];
+    if (act === 'find') { const C = bmCands(c, z); pts = C.map(x => x.p);
+      h = `<b>${E(bmName(b))}</b> — ${C.length ? '빨간 원 ' + C.length + '곳이 있을 만한 자리입니다 (' + [...new Set(C.map(x => x.why))].join('·') + '). 휠로 확대해서 도면을 확인하세요.' : '도면에서 같은 크기 표기·기호를 자동으로 못 찾았습니다. 휠로 확대·끌어서 이동하며 직접 찾아보세요.'}`; }
+    else if (act === 'add') { const C = bmCands(c, z); pts = C.map(x => x.p); W._pick = { c, z, cands: pts };
+      const where = z && W.R.runs.some((r, ri) => r.steps.some((s, si) => npsAt(ri, si) > +z + 0.01)) ? '가지가 붙는 <b>배관 위</b>' : c === 'CAP' || /FLANGE/.test(c) ? '<b>배관 끝</b>' : '<b>배관 위</b>';
+      h = `<b>${E(bmName(b))} 넣기</b> — ${C.length ? '빨간 원 ' + C.length + '곳이 있을 만한 자리입니다 (' + [...new Set(C.map(x => x.why))].join('·') + '). 맞는 <b>빨간 원</b>이나 ' : '도면에서 자리를 자동으로 못 찾았습니다. 휠로 확대·끌어서 찾은 뒤 '}${where}를 누르면 바로 넣고 3D를 다시 만듭니다. <span class="mut">(휠: 확대·축소 · 끌기: 이동)</span> <button class="ghost" data-bma="|cancel|">그만두기</button>`; }
+    else { const L = bmLocs(c, z); W._bmL = L; pts = L.map(x => x.p).filter(Boolean);
+      h = `<b>${E(bmName(b))}</b> — 3D에 들어간 자리 ${L.length}곳 (빨간 원). 하나씩 눌러 도면과 비교하고, 아닌 곳은 "아님"을 눌러 고치세요.<div class="fkw">${L.map((x, i) => `<span class="fkl"><button class="lnk" data-bml="${i}|go">📍 ${E(x.lab)}</button>${x.no ? `<button class="fkn" data-bml="${i}|no">아님 ▸ 고치기</button>` : ''}</span>`).join('')}</div>`; }
+    el.insertAdjacentHTML('afterend', `<div id="wzbm" class="wzbm">${h}<p id="wzbmm" class="mut"></p></div>`);
+    if (pts.length) wView(pts, 'pt'); }
   function segsOf(w) {
     const out = [];
     w.R.runs.forEach((r, ri) => r.steps.forEach((s, si) => { const a = si ? r.steps[si - 1]._p : r._p0; if (a && s._p) out.push({ ri, si, a, b: s._p }); }));
@@ -1820,12 +1896,12 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     if (!w || W !== w) return w && w.rv || [];
     const F = [], R = w.R, add = (lv, cat, msg, loc) => F.push(Object.assign({ lv, cat, msg }, loc || {}));
     const at = (ri, si, ph) => ({ ri, si, ph, at: (ri + 1) + '-' + (si + 1) });
-    { /* 플랜지 종류 근거 */ const ns = [...new Set([].concat(...R.runs.map((r, ri) => r.steps.map((s, si) => npsAt(ri, si)))))].filter(n => n > 0).sort((a, b) => a - b), by = R.fkBy || {}, nm = { wn: '웰드넥(WN)', sw: '소켓웰드(SW)', so: '슬립온(SO)', lj: '랩조인트(LJ)', th: '나사식(TH)' };
-      const lab = n => ({ 0.5: '1/2"', 0.75: '3/4"', 1.25: '1-1/4"', 1.5: '1-1/2"', 2.5: '2-1/2"' })[n] || (n + '"'), txt = ns.map(n => lab(n) + ' ' + nm[fkOf(R, n)]).join(', ');
-      const fu = R.fkU || {}, has = (o, n) => Object.keys(o).some(z => Math.abs(+z - n) < 0.01);
-      if (R.fk || ns.some(n => has(fu, n))) add('info', '플랜지 종류', '플랜지: ' + txt + ' (직접 정함)', { fkPick: 1, fks: ns });
-      else if (ns.every(n => has(by, n))) add('info', '플랜지 종류', '플랜지: ' + txt + ' (도면 BOM 기준)', { fkPick: 1, fks: ns });
-      else add('warn', '플랜지 종류', '플랜지 종류를 도면 BOM에서 찾지 못해 관례(1-1/2" 이하 소켓웰드, 2" 이상 웰드넥)로 두었습니다: ' + txt + ' — 다르면 크기별로 고르세요', { fkPick: 1, fks: ns }); }
+    { /* 플랜지 종류 근거 — 3D에 실제로 플랜지가 들어간 자리만, 크기별로 '어디'까지 */ const fl = fkLocs(w), by = R.fkBy || {}, fu = R.fkU || {}, has = (o, n) => Object.keys(o).some(z => Math.abs(+z - n) < 0.01);
+      if (fl.length) { const ns = [...new Set(fl.map(z => z.nps))].sort((a, b) => a - b);
+        const txt = ns.map(n => fkLab(n) + ' ' + (FKN[fkOf(R, n)] || fkOf(R, n)) + ' — ' + fl.filter(z => z.nps === n).map(z => z.lab).join(', ')).join(' / ');
+        if (R.fk || ns.some(n => has(fu, n))) add('info', '플랜지 종류', '플랜지: ' + txt + ' (직접 정함)', { fkPick: 1, fks: ns, fls: fl });
+        else if (ns.every(n => has(by, n))) add('info', '플랜지 종류', '플랜지: ' + txt + ' (도면 BOM 기준)', { fkPick: 1, fks: ns, fls: fl });
+        else add('warn', '플랜지 종류', '플랜지 종류를 도면 BOM에서 못 찾아 관례(1-1/2" 이하 소켓웰드, 2" 이상 웰드넥)로 두었습니다: ' + txt + '. 자리를 누르면 도면에서 보이고, 다르면 종류를 고르거나 "플랜지 아님"을 누르세요', { fkPick: 1, fks: ns, fls: fl }); } }
     (w.autoPick || []).forEach(c => { const A = v => /^lenv:/.test(v) ? '길이 ' + v.split(':')[1].split('@')[0] + ' mm (근처의 안 쓰인 도면 치수)' : /^len/.test(v) ? '길이 어림값' : /^br:/.test(v) ? '가지 ' + nf(+v.split(':')[1]) : /^vs:/.test(v) ? '밸브 ' + nf(+v.split(':')[1]) : /^rs:/.test(v) ? '레듀서 → ' + nf(+v.split(':')[1]) : /^type:/.test(v) ? (TYPEK[v.split(':')[1]] || v) : /^end:/.test(v) ? (ENDK[v.split(':')[1]] || v) : /^roll:/.test(v) ? '경사 면 ' + v.split(':')[1] : v;
       add('info', '자동 판단', A(c.from) + ' → ' + A(c.to) + ' — 도면 치수·BOM과 더 잘 맞아 자동으로 바꿈 (맞지 않는 곳 ' + c.b4 + ' → ' + c.af + ')', { ri: c.d.ri, si: c.d.si, at: (c.d.ri + 1) + '-' + (c.d.si + 1) }); });
     // 1) 끝 처리
@@ -1836,7 +1912,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
       else if (en === 'open' && !see) add('warn', '끝 처리', '"기존 배관 연결/용접"으로 두었습니다 — 근처에 다른 장 표시(SEE DWG)가 없으니 캡·플랜지·장치 연결이 아닌지 확인', at(ri, si, 'end'));
     }));
     // 0) 3D로 만들 때 맞지 않은 곳 (겹침·시작점 못 찾음 등)
-    (w.bErrs || []).forEach(e => add(e.lv || 'err', '조립', e.msg, e.ri != null && e.si >= 0 ? at(e.ri, e.si, 'len') : e.ri != null ? { at: (e.ri + 1) + '번 배관' } : null));
+    (w.bErrs || []).forEach(e => add(e.lv || 'err', '조립', e.msg, e.ri != null && e.si >= 0 ? at(e.ri, e.si, 'len') : e.ri != null ? { at: (e.ri + 1) + '번 배관' } : e.p ? { p: e.p } : /이을 끝 후보/.test(e.msg) ? { join: 1 } : null));
     // 2) 치수 근거
     R.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
       if (s.est) add('warn', '치수', '길이를 도면에서 못 읽어 그림 비율 어림값 ' + s.d + ' mm를 썼습니다', at(ri, si, 'len'));
@@ -1881,10 +1957,11 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
         }
         if (x.st !== 'diff' && x.st !== 'extra' && x.st !== 'miss') return;
         const n = x.d - x.m;
-        if (!x.m && x.d) { add('err', 'BOM', nm + ' ' + x.d + '개가 3D에 없습니다' + (/STRAINER|SWAGE|NIPPLE|COUPLING|UNION|OLET/.test(x.c) ? ' — 자동으로 못 그리는 부품입니다. 위치를 정해 고급 편집에서 넣으세요' : ' — 도면에서 위치를 확인하세요')); return; }
-        if (x.c === 'FLANGE' && n > 0) { const o = openAt(x.z), nn = (W.dropped || []).filter(d => Math.abs(d.z - x.z) < 0.01).map(d => d.at); add('err', 'BOM', nm + ' ' + n + '개 부족 (도면 ' + x.d + ' / 3D ' + x.m + ')' + (o.length ? ' — 열린 끝 ' + o.join(', ') : '') + (nn.length ? ' · "아무것도 아님"으로 답한 곳 ' + nn.join(', ') : '') + (o.length || nn.length ? ' 확인' : ' — 배관 끝·장 경계·밸브 양쪽 플랜지 확인')); return; }
-        if (x.c === 'FLANGE' && n < 0) { add('err', 'BOM', nm + ' ' + (-n) + '개 많음 (도면 ' + x.d + ' / 3D ' + x.m + ') — 플랜지로 본 표시 중 용접점·밸브·크기 다른 곳이 있는지 확인'); return; }
-        add('err', 'BOM', nm + ' 도면 ' + x.d + ' / 3D ' + x.m + (x.st === 'extra' ? ' — 도면 BOM에 없는 부품' : ''));
+        const bmm = { bm: { c: x.c, z: x.z, z2: x.z2, n } };
+        if (!x.m && x.d) { add('err', 'BOM', nm + ' ' + x.d + '개가 3D에 없습니다' + (bmCanAdd(x.c) ? ' — "도면에서 찾아 넣기"를 누르고 도면의 그 자리를 누르면 바로 넣습니다' : /STRAINER|SWAGE|NIPPLE|COUPLING|UNION/.test(x.c) ? ' — 자동으로 못 그리는 부품입니다. "도면에서 찾기"로 자리를 보고 고급 편집에서 넣으세요' : ' — "도면에서 찾기"로 자리를 확인하세요'), bmm); return; }
+        if (x.c === 'FLANGE' && n > 0) { const o = openAt(x.z), nn = (W.dropped || []).filter(d => Math.abs(d.z - x.z) < 0.01).map(d => d.at); add('err', 'BOM', nm + ' ' + n + '개 부족 (도면 ' + x.d + ' / 3D ' + x.m + ')' + (o.length ? ' — 열린 끝 ' + o.join(', ') : '') + (nn.length ? ' · "아무것도 아님"으로 답한 곳 ' + nn.join(', ') : '') + (o.length || nn.length ? ' 확인' : ' — 배관 끝·장 경계·밸브 양쪽 플랜지 확인'), bmm); return; }
+        if (x.c === 'FLANGE' && n < 0) { add('err', 'BOM', nm + ' ' + (-n) + '개 많음 (도면 ' + x.d + ' / 3D ' + x.m + ') — "3D에 들어간 자리 보기"로 하나씩 도면과 맞춰 보고, 아닌 곳은 "아님 ▸ 고치기"', bmm); return; }
+        add('err', 'BOM', nm + ' 도면 ' + x.d + ' / 3D ' + x.m + (x.st === 'extra' ? ' — 도면 BOM에 없는 부품' : '') + (/^ELBOW/.test(x.c) ? ' — "3D에 들어간 자리 보기"로 엘보를 하나씩 도면과 비교 (빠진 꺾임은 그 구간 질문에서 고치기)' : n > 0 ? (bmCanAdd(x.c) ? ' — "도면에서 찾아 넣기"로 빠진 자리에 바로 넣기' : ' — "도면에서 찾기"로 빠진 자리 확인') : (bmLocOk(x.c) ? ' — "3D에 들어간 자리 보기"로 도면과 맞춰 보기' : '')), bmm);
       });
       // 도면 BOM 자체 점검: 볼트 수 = 가스켓 수 × 플랜지 볼트 수
       const grp = {};
@@ -1892,7 +1969,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
       Object.values(grp).forEach(g => { if (!g.g || !g.b || !P.nBolt) return; const nb = P.nBolt(g.z, g.cls); if (nb && g.b !== g.g * nb) add('info', 'BOM 표', nf(g.z) + ' ' + g.cls + '# 볼트 ' + g.b + '개가 가스켓 ' + g.g + '개 × ' + nb + ' = ' + g.g * nb + '와 다릅니다 — 도면 BOM 글자를 잘못 읽었을 수 있습니다'); });
       // 엘보 각도
       w._inRv = true; let a; try { a = accOf(w); } finally { w._inRv = false; } const e = a.bom && a.bom.elb;
-      if (e && (e.m[90] !== e.d[90] || e.m[45] !== e.d[45] || e.m.x)) add('err', '엘보', '엘보 수·각도가 도면 BOM과 다릅니다 — 3D 90° ' + e.m[90] + '·45° ' + e.m[45] + (e.m.x ? '·기타 ' + e.m.x : '') + ' / BOM 90° ' + e.d[90] + '·45° ' + e.d[45]);
+      if (e && (e.m[90] !== e.d[90] || e.m[45] !== e.d[45] || e.m.x)) add('err', '엘보', '엘보 수·각도가 도면 BOM과 다릅니다 — 3D 90° ' + e.m[90] + '·45° ' + e.m[45] + (e.m.x ? '·기타 ' + e.m.x : '') + ' / BOM 90° ' + e.d[90] + '·45° ' + e.d[45], { bm: { c: 'ELBOW', loc: 1 } });
     } else if (!w.bom && !w.ocrRun) add('info', 'BOM', '도면 BOM 표를 찾지 못해 자재 수량을 대조하지 못했습니다');
     if (w.built && !w.clsCode && !w.ocrRun) add('info', '자재 사양', '라인 번호에 맞는 라인 클래스가 없어 재질·등급이 기본값입니다 (📋 라인 클래스에서 등록)');
     const ord = { err: 0, warn: 1, info: 2 };
@@ -1903,13 +1980,13 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   function rvHtml(F, pfx) {
     if (!F.length) return '<div class="rv ok"><b>✓ 검토 통과</b> — 끝 처리·치수 근거·크기 표기·도면 BOM 대조에서 걸린 곳이 없습니다.</div>';
     const n = k => F.filter(f => f.lv === k).length;
-    return `<div class="rv"><div class="rv-hd"><b>전문가 검토</b><span class="bdg bad">오류 ${n('err')}</span><span class="bdg warn">확인 ${n('warn')}</span><span class="bdg">참고 ${n('info')}</span></div><ul>${F.map((f, i) => `<li class="rv-${f.lv}"><span class="rv-c">${E(f.cat)}</span>${f.at ? (f.ph ? `<button class="lnk" data-rv="${pfx || ''}${i}">${E(f.at)}</button> ` : `<b>${E(f.at)}</b> `) : ''}${E(f.msg)}${f.fkPick && W ? fkPickHtml(W.R, f.fks) : ''}</li>`).join('')}</ul></div>`;
+    return `<div class="rv"><div class="rv-hd"><b>전문가 검토</b><span class="bdg bad">오류 ${n('err')}</span><span class="bdg warn">확인 ${n('warn')}</span><span class="bdg">참고 ${n('info')}</span></div><ul>${F.map((f, i) => `<li class="rv-${f.lv}"><span class="rv-c">${E(f.cat)}</span>${f.at ? (f.ph ? `<button class="lnk" data-rv="${pfx || ''}${i}">${E(f.at)}</button> ` : `<b>${E(f.at)}</b> `) : ''}${E(f.msg)}${f.fkPick && W ? fkPickHtml(W.R, f.fks, null, f.fls) : ''}${f.bm ? bmBtns(f.bm) : ''}${f.p && !f.bm ? `<span class="bma"><button class="lnk" data-bma="|pt|${f.p[0]},${f.p[1]}">📍 도면에서 보기</button></span>` : ''}</li>`).join('')}</ul></div>`;
   }
   function rvJump(f) {
     if (!f || !W) return;
     const r = W.R.runs[f.ri], s = r && r.steps[f.si]; if (!s) return;
     if (f.ph) {
-      if (f.ph === 'len') s.okLen = false; else if (f.ph === 'end') s.okEnd = false; else if (f.ph === 'branch') s.okBranch = false; else if (f.ph === 'rsize') s.okRed = false; else if (f.ph === 'slope') s.okSlope = false;
+      if (f.ph === 'len') s.okLen = false; else if (f.ph === 'end') s.okEnd = false; else if (f.ph === 'branch') s.okBranch = false; else if (f.ph === 'rsize') s.okRed = false; else if (f.ph === 'slope') s.okSlope = false; else if (f.ph === 'type') s.okType = false;
       W.q = { ri: f.ri, si: f.si, phase: f.ph };
     } else W.q = { ri: f.ri, si: f.si, phase: phasesOf(s)[0] || 'len' };
     W.fixAt = W.hist.length; wRender();
@@ -1932,9 +2009,25 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   document.getElementById('isob').addEventListener('click', e => { const b = e.target.closest('[data-fks]'); if (!b) return; e.preventDefault(); const [bi, n, k] = b.dataset.fks.split('|');
     if (bi !== '') { /* 일괄 변환 목록에서 바로 고름 → 그 도면 답에 넣고 항목 완료 (마지막 '3D로 만들기' 때 이 답으로 다시 만듦) */
       const it = B && B.list[+bi]; if (!it || !it.W || B.run) return; const w0 = W; W = it.W; try { fkApply(W.R, +n, k); autoLen(); } finally { W = w0; }
-      const R0 = it.W.R; (it.flags || []).forEach(f => { if (f.fkPick) { f.why = '플랜지: ' + (f.fks || []).map(z => fkLab(z) + ' ' + (FKN[fkOf(R0, z)] || fkOf(R0, z))).join(', ') + ' (직접 고름)'; f.done = true; } });
-      P.ov('여러 장 한 번에 3D로', bHtml(), true); return; }
+      fkRefresh(it, true); P.ov('여러 장 한 번에 3D로', bHtml(), true); return; }
     if (!W) return; fkApply(W.R, +n, k); autoLen(); W.q.phase = null; wFirstPhase(); wRender(); });
+  /* 검토 항목 단추: 도면에서 찾기 / 자리 찍어 넣기 / 3D 자리 보기 / 그 점 보기 */
+  document.getElementById('isob').addEventListener('click', async e => { const b = e.target.closest('[data-bma]'); if (!b) return; e.preventDefault(); const [bi, act, c0, z0] = b.dataset.bma.split('|');
+    if (act === 'cancel') { if (W) W._pick = null; const o = $('wzbm'); if (o) o.remove(); const cv = $('wzcv'); if (cv) cv.style.cursor = ''; return; }
+    if (bi !== '') { if (!B || B.run) return; await bOpen(+bi, null); } else if (!W) return; else if (!(W.q && W.q.phase === 'done' && $('wzq0'))) { W.q = { ri: 0, si: 0, phase: 'done' }; wRender(); }
+    if (act === 'pt') { W.vz = null; wView([c0.split(',').map(Number)], 'pt'); return; }
+    bmPanel(act, decodeURIComponent(c0 || ''), z0 === '' || z0 == null ? null : +z0); const cv = $('wzcv'); if (cv && act === 'add') cv.style.cursor = 'crosshair'; });
+  document.getElementById('isob').addEventListener('click', e => { const b = e.target.closest('[data-bml]'); if (!b || !W) return; e.preventDefault(); const [i, act] = b.dataset.bml.split('|'), z = W._bmL && W._bmL[+i]; if (!z) return;
+    if (act === 'go' && !z.ph) { W.vz = null; wView([z.p], 'pt'); return; } W._fkNo = act === 'no' ? z.ri + ':' + z.si + ':' + z.ph : null; rvJump({ ri: z.ri, si: z.si, ph: z.ph }); });
+  /* 플랜지 자리: go = 도면에서 그 자리 보기(질문이 있으면 그 질문), no = 플랜지 아님 (시작 끝은 바로 용접으로, 나머지는 그 자리 질문을 열어 다른 것 고르기) */
+  document.getElementById('isob').addEventListener('click', async e => { const b = e.target.closest('[data-fkl]'); if (!b) return; e.preventDefault(); const [bi, k, act] = b.dataset.fkl.split('|');
+    const inB = bi !== '', it = inB ? B && B.list[+bi] : null; if (inB && (!it || !it.W || B.run)) return; const w = inB ? it.W : W; if (!w) return;
+    const w0 = W; W = w; const z = fkLocs(w)[+k]; if (!z) { W = w0; return; }
+    if (act === 'no' && z.no === 'start') { const r = w.R.runs[z.ri]; r.startFl = false; delete r.startBlind; r.startNoFl = true; autoLen();
+      if (inB) { fkRefresh(it, false); W = w0; P.ov('여러 장 한 번에 3D로', bHtml(), true); } else wRender(); return; }
+    if (inB) { W = w0; const j = (it.flags || []).findIndex(f => f.fkPick); await bOpen(+bi, j < 0 ? null : j); }
+    if (z.ph) { W._fkNo = act === 'no' ? z.ri + ':' + z.si + ':' + z.ph : null; rvJump({ ri: z.ri, si: z.si, ph: z.ph }); }
+    else if (z.p) { if (!inB) { W.q = { ri: 0, si: 0, phase: 'done' }; wRender(); } wView([z.p], 'pt'); } });
   document.getElementById('isob').addEventListener('click', e => { const b = e.target.closest('[data-rv]'); if (!b || !W) return; const v = b.dataset.rv; if (/^b/.test(v)) return; rvJump((W.rv || [])[+v]); });
   /* ---------- 여러 장 일괄 변환 · 정확도 점검 ---------- */
   let B = null;
@@ -2000,19 +2093,14 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   /* 벤트·드레인 가지 (도면 BOM에 올렛 + 같은 크기 밸브·캡이 있을 때): 배관 옆 작은 크기 표기(3/4" 등) 자리에 가지를 만듦.
      자리 = 표기에서 가장 가까운 배관 구간 위, 이어진 치수(150+1200 등)의 이음 자리가 가까우면 그 치수값 그대로. 방향 = 그 자리에서 뻗은 가지 선. 
      가지 = 올렛 → 니플(BOM 길이, 없으면 75) → 밸브 → 니플 → 나사 캡 (현장 관례) */
-  function ventBranches() {
-    const R = W.R, bm = W.bom; if (!bm || !bm.rows || !W.ext || R.runs.some(r => r._vent)) return;
-    const qty = r => +r.qty || 1, lo = r => Math.min(+r.size || 99, +r.size2 || 99), sz = r => +r.size || +r.size2;
-    const ol = bm.rows.filter(r => r.cat === 'OLET'); if (!ol.length) return;
-    const segs = (W.ext._pg && W.ext._pg.segs) || [], AXS = { '+X': [0.866, 0.5], '-X': [-0.866, -0.5], '+Z': [-0.866, 0.5], '-Z': [0.866, -0.5], '+Y': [0, -1], '-Y': [0, 1] };
-    const bys = new Map(); ol.forEach(r => { const z = lo(r); if (z < 99) bys.set(z, (bys.get(z) || 0) + qty(r)); });
-    let k = 0; W.ventNote = [];
-    bys.forEach((n, z) => {
-      const eq = a => a != null && Math.abs(+a - z) < 0.01;
-      const nV = bm.rows.filter(r => /V\/V|VALVE/.test(r.cat) && eq(sz(r))).reduce((a, r) => a + qty(r), 0), nC = bm.rows.filter(r => r.cat === 'CAP' && eq(sz(r))).reduce((a, r) => a + qty(r), 0);
-      const nipL = (() => { const r = bm.rows.find(x => x.cat === 'NIPPLE' && eq(sz(x)) && /L\s*=\s*\d+/.test(x.desc || '')); return r ? +(/L\s*=\s*(\d+)/.exec(r.desc)[1]) : 75; })();
-      const labs = sizeLabels(W).filter(l => l.b == null && eq(l.a)); let placed = 0;
-      labs.forEach(L => { if (placed >= n) return;
+  /* 작은 가지(올렛·밸브·캡)를 도면 점 p0 가까운 배관 자리에: 자동(크기 표기 자리)·직접(사용자가 도면을 누른 자리) 같이 씀. hasV: 밸브 넣기, hasC: 끝을 캡으로 → 메모 문자열 또는 null */
+  function ventAt(z, p0, hasV, hasC, user) {
+    const R = W.R, bm = W.bom || { rows: [] }; const qty = r => +r.qty || 1, lo = r => Math.min(+r.size || 99, +r.size2 || 99), sz = r => +r.size || +r.size2;
+    const ol = bm.rows.filter(r => r.cat === 'OLET'), segs = (W.ext && W.ext._pg && W.ext._pg.segs) || [], AXS = { '+X': [0.866, 0.5], '-X': [-0.866, -0.5], '+Z': [-0.866, 0.5], '-Z': [0.866, -0.5], '+Y': [0, -1], '-Y': [0, 1] };
+    const eq = a => a != null && Math.abs(+a - z) < 0.01, L = { p: p0 }; let k = R.runs.filter(r => r._vent).length;
+    const nipL = (() => { const r = bm.rows.find(x => x.cat === 'NIPPLE' && eq(sz(x)) && /L\s*=\s*\d+/.test(x.desc || '')); return r ? +(/L\s*=\s*(\d+)/.exec(r.desc)[1]) : 75; })();
+    let placed = 0, nV = hasV ? 1 : 0, nC = hasC ? 1 : 0, out = null;
+    (() => {
         let best = null; segsOf(W).forEach(g => { if (!(npsAt(g.ri, g.si) > z)) return; const v = [g.b[0] - g.a[0], g.b[1] - g.a[1]], l2 = v[0] * v[0] + v[1] * v[1]; if (l2 < 4) return; const t = Math.max(0, Math.min(1, ((L.p[0] - g.a[0]) * v[0] + (L.p[1] - g.a[1]) * v[1]) / l2)), q = [g.a[0] + v[0] * t, g.a[1] + v[1] * t], d = Math.hypot(L.p[0] - q[0], L.p[1] - q[1]); if (d < 45 && (!best || d < best.d)) best = { g, t, q, d, Lp: Math.sqrt(l2) }; });
         if (!best) return; const { g } = best, r = R.runs[g.ri], st = r.steps[g.si]; if (!(+st.d > 0)) return;
         /* 자리: 이어진 치수의 이음 자리(25pt 안) → 그 값, 없으면 그림 비율 */
@@ -2034,8 +2122,21 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
         let th = 0; try { const q = P.ports({ type: 'olet', pos: [0, 0, 0], axis: '+X', branch: '+Y', nps: npsAt(g.ri, g.si), nps2: z, kind: olk }).find(x => x.n === '분기'); th = q ? Math.abs(q.p[1]) : 0; } catch (e) { } if (!th) th = 60;
         const hasV = placed < nV, steps = hasV ? [{ t: 'valve', d: Math.round(th + nipL + vl / 2), vt: vtp, conn: vconn, okLen: true, auto: 'fit' }, { t: 'end', d: Math.round(vl / 2 + nipL), end: placed < nC ? 'cap' : 'open', okLen: true, auto: 'fit' }] : [{ t: 'end', d: Math.round(th + nipL), end: placed < nC ? 'cap' : 'open', okLen: true, auto: 'fit' }];
         R.runs.push({ id: 'V' + k, start: { tee: id }, dir, nps: z, steps, _vent: 1 }); placed++;
-        W.ventNote.push((g.ri + 1) + '-' + (g.si + 1) + ' ' + nf(z) + ' 벤트 가지(올렛·밸브·캡)를 ' + (est ? '그림 비율로 어림한' : '도면 치수') + ' 자리(' + x + 'mm)에 넣었습니다');
-      });
+        out = (g.ri + 1) + '-' + (g.si + 1) + ' ' + nf(z) + ' ' + (user ? '가지(' + (hasV ? '올렛·밸브' : '올렛') + (hasC ? '·캡' : '') + ')를 누른 자리' : '벤트 가지(올렛·밸브·캡)를 ' + (est ? '그림 비율로 어림한' : '도면 치수') + ' 자리') + '(' + x + 'mm)에 넣었습니다';
+      })();
+    return out;
+  }
+  function ventBranches() {
+    const R = W.R, bm = W.bom; if (!bm || !bm.rows || !W.ext || R.runs.some(r => r._vent)) return;
+    const qty = r => +r.qty || 1, lo = r => Math.min(+r.size || 99, +r.size2 || 99), sz = r => +r.size || +r.size2;
+    const ol = bm.rows.filter(r => r.cat === 'OLET'); if (!ol.length) return;
+    const bys = new Map(); ol.forEach(r => { const z = lo(r); if (z < 99) bys.set(z, (bys.get(z) || 0) + qty(r)); });
+    W.ventNote = []; W.ventPts = [];
+    bys.forEach((n, z) => {
+      const eq = a => a != null && Math.abs(+a - z) < 0.01;
+      const nV = bm.rows.filter(r => /V\/V|VALVE/.test(r.cat) && eq(sz(r))).reduce((a, r) => a + qty(r), 0), nC = bm.rows.filter(r => r.cat === 'CAP' && eq(sz(r))).reduce((a, r) => a + qty(r), 0);
+      const labs = sizeLabels(W).filter(l => l.b == null && eq(l.a)); let placed = 0;
+      labs.forEach(L => { if (placed >= n) return; const m = ventAt(z, L.p, placed < nV, placed < nC); if (m) { W.ventNote.push(m); (W.ventPts = W.ventPts || []).push({ msg: m, p: L.p }); placed++; } });
     });
   }
   /* 도면 BOM에 올렛(웰돌렛·소콜렛 등)이 있으면, 같은 가지 크기의 축소 티 중 BOM 티 수를 넘는 것을 올렛으로 */
@@ -2088,6 +2189,11 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     }
     return { ov: best.ov, base, v: best.v, ch };
   }
+  /* 검토·자동 검증 → 일괄 목록 확인 항목 (src 'rv': 다시 만들면 새로 계산) */
+  function rvFlags(w0, flags) {
+    review(w0).filter(f => f.lv !== 'info').forEach(f => { if (f.ph && flags.some(g => g.ri === f.ri && g.si === f.si && g.ph === f.ph)) return; if (f.cat === '치수' && flags.some(g => g.ri === f.ri && g.si === f.si && g.ph === 'len')) return; flags.push({ ri: f.ri, si: f.si, ph: f.ph || 'done', at: f.at || f.cat, why: f.msg, lv: f.lv, fkPick: f.fkPick, fks: f.fks, fls: f.fls, bm: f.bm, p: f.p, join: f.join, src: 'rv' }); });
+    let vf = null; try { vf = verify(w0); w0.vf = vf; vf.items.forEach(it => { if (it.lv === 'ok' || it.cat === 'BOM' || it.cat === '조립') return; if (it.ri != null && flags.some(g => g.ri === it.ri && g.si === it.si)) return; flags.push({ ri: it.ri, si: it.si, ph: it.ph || 'done', at: it.at || '도면 위치', why: it.msg, lv: it.lv === 'bad' ? 'warn' : 'warn', p: it.p, src: 'rv' }); }); } catch (e) { }
+    return vf; }
   /* 질문에 자동으로 답하기 (ov: 이 질문은 이 답으로, dec: 고른 답 기록) */
   async function answerAll(w0, ov, dec, say) {
     const flags = [];
@@ -2145,8 +2251,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     const okc = acc.bom && acc.bom.okc; // 도면 BOM 수량이 맞는 품목은 추정 답도 맞는 것으로 봄
     if (okc) { const drop = { type: okc.valve, branch: okc.tee, rsize: okc.red, end: okc.end }; for (let k = flags.length - 1; k >= 0; k--) if (drop[flags[k].ph]) flags.splice(k, 1); }
     // 전문가 검토 결과 합치기 (같은 곳·같은 질문은 한 번만)
-    review(w0).filter(f => f.lv !== 'info').forEach(f => { if (f.ph && flags.some(g => g.ri === f.ri && g.si === f.si && g.ph === f.ph)) return; if (f.cat === '치수' && flags.some(g => g.ri === f.ri && g.si === f.si && g.ph === 'len')) return; flags.push({ ri: f.ri, si: f.si, ph: f.ph || 'done', at: f.at || f.cat, why: f.msg, lv: f.lv, fkPick: f.fkPick, fks: f.fks }); });
-    let vf = null; try { vf = verify(w0); w0.vf = vf; vf.items.forEach(it => { if (it.lv === 'ok' || it.cat === 'BOM' || it.cat === '조립') return; if (it.ri != null && flags.some(g => g.ri === it.ri && g.si === it.si)) return; flags.push({ ri: it.ri, si: it.si, ph: it.ph || 'done', at: it.at || '도면 위치', why: it.msg, lv: it.lv === 'bad' ? 'warn' : 'warn', p: it.p }); }); } catch (e) { }
+    const vf = rvFlags(w0, flags);
     w0.big = null; // 메모리 아끼기 (다시 열 때 그림)
     return { st: 'ok', W: w0, vf: vf && vf.score, flags, n: nObj, ln: sh.ln || w0.R.line_no || '', sht: sh.sht, of: sh.of, placed: w0.placed, cls: w0.clsCode, acc };
   }
@@ -2196,7 +2301,7 @@ ${fs.length ? `<table class="btt"><thead><tr><th style="width:36px"><input type=
     const joinT = x => !x.placed ? '<span class="mut">—</span>' : x.placed.kind === 'join' ? '🔗 ' + E(x.placed.lab.replace(/\s*\(.*?\)\s*/, ' ')) : '📍 좌표';
     const row = (x, i) => `<tr class="${x.st === 'run' ? 'on' : ''}"><td class="num">${i + 1}</td><td><div class="bt-n">${E(x.name)}</div>${x.st === 'run' ? `<div class="mut" data-btmsg="${x.id}">${E(x.msg || '')}</div>` : x.st === 'fail' ? `<div class="bt-err">${E(x.why || '')}</div>` : ''}</td>
 <td>${x.st === 'ok' ? E(x.ln || '—') + (x.sht ? ` <span class="mut">${x.sht}/${x.of || '?'}</span>` : '') : ''}</td><td class="num">${x.st === 'ok' ? x.n : ''}</td><td>${x.st === 'ok' ? joinT(x) : ''}</td><td>${x.st === 'ok' && x.cls ? E(x.cls) : ''}</td><td>${stc(x)}</td>
-<td class="nw">${x.st === 'ok' ? `<button data-bt="open:${i}" class="ghost" ${B.run ? 'disabled title="모든 도면을 다 만든 뒤에 열 수 있습니다"' : ''}>${rem(x) ? '확인하기' : '열기'}</button>` : (x.st === 'fail' || x.st === 'skip') && !B.run ? `<button data-bt="retry:${i}" class="ghost">↻ 다시 시도</button>` : ''}</td></tr>${x.st === 'ok' && x.flags.length ? `<tr class="bt-fl"><td></td><td colspan="7"><ul class="bt-fx">${fGroup(x.flags).map(g => { const dn = g.js.every(j => x.flags[j].done); return `<li class="${dn ? 'dn' : ''}"><label class="fk" title="고칠 것이 없으면 완료로 표시"><input type="checkbox" data-fk="${i}:${g.js.join(',')}"${dn ? ' checked' : ''}${B.run ? ' disabled' : ''}> 완료</label>${g.js.map(j => `<button class="lnk${x.flags[j].done ? ' ok' : ''}" data-bt="fix:${i}:${j}" title="눌러서 그 자리 고치기">${x.flags[j].done ? '✓ ' : ''}${E(x.flags[j].at)}</button>`).join(' ')} <span class="fw">${E(g.why)}</span>${!B.run && x.W && g.js.some(j => x.flags[j].fkPick && x.flags[j].fks) ? fkPickHtml(x.W.R, x.flags[g.js.find(j => x.flags[j].fkPick && x.flags[j].fks)].fks, i) : ''}</li>`; }).join('')}</ul>${rem(x) > 1 && !B.run ? `<div class="bt-fa"><button class="lnk" data-bt="alldone:${i}">이 도면 남은 ${rem(x)}개 모두 완료로 표시</button></div>` : ''}</td></tr>` : ''}`;
+<td class="nw">${x.st === 'ok' ? `<button data-bt="open:${i}" class="ghost" ${B.run ? 'disabled title="모든 도면을 다 만든 뒤에 열 수 있습니다"' : ''}>${rem(x) ? '확인하기' : '열기'}</button>` : (x.st === 'fail' || x.st === 'skip') && !B.run ? `<button data-bt="retry:${i}" class="ghost">↻ 다시 시도</button>` : ''}</td></tr>${x.st === 'ok' && x.flags.length ? `<tr class="bt-fl"><td></td><td colspan="7"><ul class="bt-fx">${fGroup(x.flags).map(g => { const dn = g.js.every(j => x.flags[j].done); return `<li class="${dn ? 'dn' : ''}"><label class="fk" title="고칠 것이 없으면 완료로 표시"><input type="checkbox" data-fk="${i}:${g.js.join(',')}"${dn ? ' checked' : ''}${B.run ? ' disabled' : ''}> 완료</label>${g.js.map(j => `<button class="lnk${x.flags[j].done ? ' ok' : ''}" data-bt="fix:${i}:${j}" title="눌러서 그 자리 고치기">${x.flags[j].done ? '✓ ' : ''}${E(x.flags[j].at)}</button>`).join(' ')} <span class="fw">${E(g.why)}</span>${!B.run && x.W && g.js.some(j => x.flags[j].fkPick && x.flags[j].fks) ? fkPickHtml(x.W.R, x.flags[g.js.find(j => x.flags[j].fkPick && x.flags[j].fks)].fks, i, x.flags[g.js.find(j => x.flags[j].fkPick && x.flags[j].fks)].fls) : ''}${!B.run && x.W ? g.js.filter(j => x.flags[j].bm).map(j => bmBtns(x.flags[j].bm, i)).join('') : ''}</li>`; }).join('')}</ul>${rem(x) > 1 && !B.run ? `<div class="bt-fa"><button class="lnk" data-bt="alldone:${i}">이 도면 남은 ${rem(x)}개 모두 완료로 표시</button></div>` : ''}</td></tr>` : ''}`;
     const head = B.run ? `<div class="bt-hd"><div class="wzbar"><i style="width:${prog}%"></i></div><span class="mut">${cur + 1} / ${L.length}</span><button data-bt="stop" class="ghost">${B.stop ? '멈추는 중…' : '멈추기'}</button></div>`
       : `<div class="bt-sum"><div><b>${done.length}</b><span>3D 완료</span></div><div><b>${L.filter(x => x.st === 'fail').length}</b><span>실패</span></div><div class="${nf2 ? 'w' : ''}"><b>${nf2}${nAll && nf2 < nAll ? '<small> / ' + nAll + '</small>' : ''}</b><span>${nAll && !nf2 ? '확인 모두 완료' : '남은 확인'}</span></div><div><b>${done.reduce((a, x) => a + x.n, 0)}</b><span>부품</span></div><div><b>${done.filter(x => x.placed).length}</b><span>이어 붙임</span></div></div>`;
     return `<div class="bt">${head}<table class="btt"><thead><tr><th class="num">#</th><th>도면</th><th>라인 번호</th><th class="num">부품</th><th>이음</th><th>클래스</th><th>상태</th><th></th></tr></thead><tbody>${L.map(row).join('')}</tbody></table>
@@ -2208,6 +2313,7 @@ ${B.run ? '<p class="mut">도면마다 치수·BOM 글자를 읽느라 한 장�
     W = it.W; W.batchI = i; W.fixJ = j;
     if (!W.big) { W.big = document.createElement('canvas'); await P.drawFile(W.f, W.big, 3200); }
     const f = j == null ? null : it.flags[j];
+    if (f && f.join) { W.q = { ri: 0, si: 0, phase: 'done' }; wRender(); await wBuild(); return; } /* '이어 붙일 곳'은 3D를 만든 화면에 있음 */
     if (f && f.ph && !['done', 'size'].includes(f.ph) && W.R.runs[f.ri] && W.R.runs[f.ri].steps[f.si]) { rvJump(f); return; }
     else if (f && f.ph === 'size') { W.q = { ri: 0, si: 0, phase: 'size' }; W.fixAt = W.hist.length; }
     else { W.q = { ri: 0, si: 0, phase: 'done' }; W.fixAt = null; }
@@ -2224,7 +2330,8 @@ ${B.run ? '<p class="mut">도면마다 치수·BOM 글자를 읽느라 한 장�
     P.ov('여러 장 한 번에 3D로', bHtml(), true);
     setTimeout(() => { $('iso').hidden = true; P.focus(P.getObjs().filter(o => B.list.some(it => o.src === 'iso:' + it.id)).map(o => o.id)); }, 900);
   }
-  function bBack() { if (!B) return; const w = W; if (w && w.batchI != null) { const it = B.list[w.batchI]; if (it) { if (w.fixJ != null && it.flags[w.fixJ]) it.flags[w.fixJ].done = true; w.fixJ = null; it.vf = w.vf ? w.vf.score : it.vf; it.acc = w.f.acc || it.acc; it.n = (w.built || []).length; it.placed = w.placed; } } P.ov('여러 장 한 번에 3D로', bHtml(), true); }
+  function bBack() { if (!B) return; const w = W; if (w && w.batchI != null) { const it = B.list[w.batchI]; if (it) { if (w.fixJ != null && it.flags[w.fixJ]) it.flags[w.fixJ].done = true; w.fixJ = null; it.vf = w.vf ? w.vf.score : it.vf; it.acc = w.f.acc || it.acc; it.n = (w.built || []).length; it.placed = w.placed; w._fkNo = null; w._pick = null;
+      try { const old = it.flags.filter(f => f.src === 'rv'), nfl = it.flags.filter(f => f.src !== 'rv'), vf = rvFlags(w, nfl); nfl.forEach(f => { if (f.src === 'rv' && old.some(o => o.done && o.why === f.why)) f.done = true; }); it.flags = nfl; if (vf) it.vf = vf.score; } catch (e) { try { fkRefresh(it, false); } catch (e2) { } } } } P.ov('여러 장 한 번에 3D로', bHtml(), true); }
   async function accReport() {
     const fs = (await P.fAll()).filter(f => f.acc && (!f.job || f.job === P.curJob())).sort((a, b) => natCmp(a.name, b.name));
     const T = { ok: 0, diff: 0, extra: 0, pk: 0, pn: 0, e: 0, en: 0, l: { ocr: 0, fit: 0, user: 0, est: 0, n: 0 } };
@@ -2267,7 +2374,7 @@ ${fs.length ? `<div class="bt-sum"><div><b>${fs.length}</b><span>도면</span></
 .bt{max-width:1150px;margin:0 auto}.bt-lead{color:#334155;line-height:1.55;margin:0 0 14px}
 #iso .btt{width:100%;max-width:none;border-collapse:collapse;font-size:14px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;margin-top:0;border-collapse:separate;border-spacing:0}#iso .btt th{border:0;background:#f8fafc;color:#475569;font-weight:600;text-align:left;padding:9px 10px;border-bottom:1px solid #e2e8f0;white-space:nowrap}#iso .btt td{padding:9px 10px;border:0;border-top:1px solid #f1f5f9;vertical-align:top}#iso .btt th.num,#iso .btt td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}#iso .btt td.nw{white-space:nowrap;text-align:right}#iso .btt tr.on td{background:#f0fdfa}
 .bt-n{font-weight:600;color:#0f172a;word-break:break-all}.bt-err{color:#b91c1c;font-size:13px;margin-top:2px}#iso .btt .bad{color:#b91c1c}
-#iso .bt-fx li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}#iso .fkp{flex-basis:100%;display:flex;flex-direction:column;gap:6px;margin:6px 0 2px 22px}#iso .rv .fkp,#iso .fks .fkp{margin-left:0}#iso .fkr{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}#iso .fkr b{min-width:52px;color:#0f172a}#iso .fkr button{padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#334155;font-size:13px;cursor:pointer}#iso .fkr button:hover{border-color:#0f766e;color:#0f766e}#iso .fkr button.on{background:#0f766e;border-color:#0f766e;color:#fff}#iso .fkr .mut{font-size:12px}#iso .fks{border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin:10px 0;background:#fff}#iso .bt-fx li.dn .fw{text-decoration:line-through;color:#94a3b8}#iso .bt-fx .fk{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;color:#475569;white-space:nowrap;cursor:pointer}#iso .bt-fx .lnk.ok{color:#15803d}#iso .bt-fa{margin:4px 0 2px 2px}#iso .bt-ok{color:#15803d;font-weight:600;margin:10px 0}#iso .bt-sum small{font-size:13px;color:#64748b;font-weight:500}#iso .vf{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin:12px 0}#iso .vf-hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}#iso .vf-sc{font-size:22px;font-weight:700}#iso .vf-sc.ok{color:#15803d}#iso .vf-sc.mid{color:#b45309}#iso .vf-sc.low{color:#b91c1c}#iso .vf ul{margin:0;padding:0;list-style:none}#iso .vf li{padding:6px 0 6px 10px;border-top:1px solid #f1f5f9;font-size:14px;line-height:1.5;border-left:3px solid #cbd5e1;margin:2px 0}#iso .vf-bad{border-left-color:#dc2626!important}#iso .vf-left{border-left-color:#ea580c!important}#iso .vf-good{margin:4px 0;color:#15803d}#iso #vfcv{width:100%;border:1px solid #e2e8f0;border-radius:6px;margin-top:8px}#iso .rv{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin:12px 0}.rv.ok{border-color:#bbf7d0;background:#f0fdf4;color:#166534}.rv-hd{display:flex;gap:8px;align-items:center;margin-bottom:6px}.rv-hd b{font-size:15px;margin-right:4px}.rv ul{margin:0;padding:0;list-style:none}.rv li{padding:6px 0 6px 10px;border-top:1px solid #f1f5f9;font-size:14px;line-height:1.5;border-left:3px solid #cbd5e1;margin:2px 0}.rv li.rv-err{border-left-color:#dc2626}.rv li.rv-warn{border-left-color:#d97706}.rv-c{display:inline-block;min-width:64px;font-size:12px;color:#64748b;margin-right:6px}.vf .lnk,.rv .lnk{background:none;border:0;padding:0;color:#0f766e;font-weight:600;text-decoration:underline;cursor:pointer;min-width:0}
+#iso .bt-fx li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}#iso .fkp{flex-basis:100%;display:flex;flex-direction:column;gap:6px;margin:6px 0 2px 22px}#iso .rv .fkp,#iso .fks .fkp{margin-left:0}#iso .fkr{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}#iso .fkr b{min-width:52px;color:#0f172a}#iso .fkr button{padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#334155;font-size:13px;cursor:pointer}#iso .fkr button:hover{border-color:#0f766e;color:#0f766e}#iso .fkr button.on{background:#0f766e;border-color:#0f766e;color:#fff}#iso .fkr .mut{font-size:12px}#iso .bma{display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin-left:6px}#iso .bma .lnk{font-size:12.5px}#iso .fkb{padding:2px 9px;border:1px solid #0f766e;border-radius:6px;background:#f0fdfa;color:#0f766e;font-size:12px;cursor:pointer}#iso .fkb:hover{background:#ccfbf1}#iso .wzbm{margin:4px 0 10px;padding:9px 12px;border:1px solid #99f6e4;background:#f0fdfa;border-radius:6px;font-size:13px;color:#134e4a;line-height:1.6}#iso .wzbm .fkw{margin:6px 0 0}#iso .wzbm .ghost{padding:2px 9px;font-size:12px}#iso .wzbm p{margin:4px 0 0}#iso .wzbm p.bad{color:#b91c1c}#iso .fkw{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:-2px 0 4px 58px;font-size:12.5px}#iso .fkl{display:inline-flex;align-items:center;gap:4px}#iso .fkl .lnk{font-size:12.5px}#iso .fkr button.fkn,#iso .fkn{padding:2px 8px;border:1px dashed #b45309;border-radius:6px;background:#fffbeb;color:#92400e;font-size:12px;cursor:pointer}#iso .fkn:hover{background:#fef3c7}#iso .wzfkn{margin:4px 0 8px;padding:8px 10px;border-left:3px solid #b45309;background:#fffbeb;color:#78350f;font-size:13px;border-radius:4px}#iso .fks{border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin:10px 0;background:#fff}#iso .bt-fx li.dn .fw{text-decoration:line-through;color:#94a3b8}#iso .bt-fx .fk{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;color:#475569;white-space:nowrap;cursor:pointer}#iso .bt-fx .lnk.ok{color:#15803d}#iso .bt-fa{margin:4px 0 2px 2px}#iso .bt-ok{color:#15803d;font-weight:600;margin:10px 0}#iso .bt-sum small{font-size:13px;color:#64748b;font-weight:500}#iso .vf{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin:12px 0}#iso .vf-hd{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}#iso .vf-sc{font-size:22px;font-weight:700}#iso .vf-sc.ok{color:#15803d}#iso .vf-sc.mid{color:#b45309}#iso .vf-sc.low{color:#b91c1c}#iso .vf ul{margin:0;padding:0;list-style:none}#iso .vf li{padding:6px 0 6px 10px;border-top:1px solid #f1f5f9;font-size:14px;line-height:1.5;border-left:3px solid #cbd5e1;margin:2px 0}#iso .vf-bad{border-left-color:#dc2626!important}#iso .vf-left{border-left-color:#ea580c!important}#iso .vf-good{margin:4px 0;color:#15803d}#iso #vfcv{width:100%;border:1px solid #e2e8f0;border-radius:6px;margin-top:8px}#iso .rv{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin:12px 0}.rv.ok{border-color:#bbf7d0;background:#f0fdf4;color:#166534}.rv-hd{display:flex;gap:8px;align-items:center;margin-bottom:6px}.rv-hd b{font-size:15px;margin-right:4px}.rv ul{margin:0;padding:0;list-style:none}.rv li{padding:6px 0 6px 10px;border-top:1px solid #f1f5f9;font-size:14px;line-height:1.5;border-left:3px solid #cbd5e1;margin:2px 0}.rv li.rv-err{border-left-color:#dc2626}.rv li.rv-warn{border-left-color:#d97706}.rv-c{display:inline-block;min-width:64px;font-size:12px;color:#64748b;margin-right:6px}.vf .lnk,.rv .lnk{background:none;border:0;padding:0;color:#0f766e;font-weight:600;text-decoration:underline;cursor:pointer;min-width:0}
 #iso .bt-fl td{border-top:0!important;padding-top:0!important;background:#fffbeb}#iso .bt-fl ul{margin:0;padding:4px 0 8px 16px;font-size:13px;color:#78350f;line-height:1.7}#iso .bt-fl .lnk{background:none;border:0;padding:0;color:#0f766e;font-weight:600;text-decoration:underline;cursor:pointer;font-size:13px;min-width:0}
 .bdg{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#475569;white-space:nowrap}.bdg.ok{background:#dcfce7;color:#166534}.bdg.warn{background:#fef3c7;color:#92400e}.bdg.bad{background:#fee2e2;color:#991b1b}.bdg.run{background:#ccfbf1;color:#115e59}
 .bt-hd{display:flex;align-items:center;gap:12px;margin:0 0 12px}.bt-hd .wzbar{flex:1;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden}.bt-hd .wzbar i{display:block;height:100%;background:#0f766e;transition:width .4s}
