@@ -1039,6 +1039,55 @@ RULES
     $('iso3').hidden = true; $('isop').hidden = true;
     const b = document.querySelector('.wz [data-att=table]'); if (b) b.onclick = e => { e.stopPropagation(); table(f.id); };
   }
+  /* 도면 크게 보기: 원본 PDF를 화면 크기에 맞춰 그때그때 선명하게 다시 그림 (확대해도 깨지지 않음). 휠 = 확대·축소(마우스 자리 기준), 끌기 = 이동, 두 손가락 = 확대
+     '읽은 결과 겹쳐 보기'를 켜면 읽은 엘보(E)·티(T)·밸브(V)·플랜지(F)·레듀서(R) 자리에 번호를 붙여 도면과 개수·위치를 맞춰 볼 수 있음 */
+  async function wBig() {
+    const w = W; if (!w || !w.f || w.f.type !== 'application/pdf') return;
+    const L = await P.pdfLib(), doc = await L.getDocument({ data: new Uint8Array(await w.f.blob.arrayBuffer()) }).promise, page = await doc.getPage(1), v1 = page.getViewport({ scale: 1 });
+    document.getElementById('pvw') && document.getElementById('pvw').remove();
+    const box = document.createElement('div'); box.id = 'pvw';
+    box.innerHTML = `<div class="pvbar"><b style="margin-right:8px">${E(w.f.name || '도면')}</b><button data-pv="in">＋</button><button data-pv="out">－</button><button data-pv="fit">화면 맞춤</button><span id="pvz" class="mut" style="min-width:52px"></span><button data-pv="ov" class="on">읽은 결과 겹쳐 보기</button><span id="pvn" class="mut"></span><span style="flex:1"></span><span class="mut">휠: 확대·축소 · 끌기: 이동 · Esc: 닫기</span><button data-pv="x">닫기</button></div><canvas></canvas>`;
+    document.body.appendChild(box);
+    const cv = box.querySelector('canvas'), g = cv.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    let z = 1, ox = 0, oy = 0, ov = true, task = null, last = null, tmr = null;
+    /* 읽은 결과의 부품 자리 (도면 좌표 pt) */
+    const KN = { elbow: 'E', tee: 'T', tee_in: 'T', valve: 'V', flange: 'F', reducer: 'R', inst: 'I' }, cnt = {}, mk = [];
+    (w.R && w.R.runs || []).forEach(r => r.steps.forEach(st => { const k = KN[st.t]; if (!k || !st._p || st.t === 'tee_in') return; cnt[k] = (cnt[k] || 0) + 1; mk.push({ p: st._p, k, n: cnt[k] }); }));
+    const segsR = []; (w.R && w.R.runs || []).forEach(r => { let a = r._p0; r.steps.forEach(st => { if (a && st._p) segsR.push([a, st._p]); if (st._p) a = st._p; }); });
+    box.querySelector('#pvn').textContent = '읽은 부품: ' + [['E', '엘보'], ['T', '티'], ['V', '밸브'], ['F', '플랜지'], ['R', '레듀서']].filter(([k]) => cnt[k]).map(([k, n]) => n + ' ' + cnt[k]).join(' · ');
+    const size = () => { const r = cv.getBoundingClientRect(); cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr); };
+    const fit = () => { const r = cv.getBoundingClientRect(); z = Math.min(r.width / v1.width, r.height / v1.height) * 0.98; ox = (r.width - v1.width * z) / 2; oy = (r.height - v1.height * z) / 2; };
+    const S = p => [(p[0] * z + ox) * dpr, (p[1] * z + oy) * dpr];
+    const overlay = () => { if (!ov) return; g.save(); g.lineCap = 'round';
+      g.strokeStyle = 'rgba(37,99,235,.35)'; g.lineWidth = Math.max(3, 2.2 * z * dpr); segsR.forEach(([a, b]) => { const A = S(a), B = S(b); g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); });
+      const rr = Math.max(9, 7 * z) * dpr, fs = Math.max(10, Math.min(16, 6 * z)) * dpr; g.font = `bold ${fs}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      mk.forEach(m => { const q = S(m.p), col = m.k === 'E' ? '#16a34a' : m.k === 'T' ? '#2563eb' : m.k === 'V' ? '#dc2626' : m.k === 'F' ? '#9333ea' : '#ea580c'; g.strokeStyle = col; g.lineWidth = 2 * dpr; g.beginPath(); g.arc(q[0], q[1], rr, 0, 7); g.stroke();
+        const lb = m.k + m.n, tw = g.measureText(lb).width + 8 * dpr; g.fillStyle = col; g.fillRect(q[0] + rr * 0.7, q[1] - rr * 1.6 - fs * 0.6, tw, fs * 1.25); g.fillStyle = '#fff'; g.fillText(lb, q[0] + rr * 0.7 + tw / 2, q[1] - rr * 1.6); });
+      g.restore(); };
+    /* 움직이는 동안: 지난 그림을 늘려 보여 주고, 멈추면 그 배율로 선명하게 다시 그림 */
+    const quick = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); if (last) { const k = z / last.z; g.drawImage(last.c, (ox - last.ox * k) * dpr, (oy - last.oy * k) * dpr, last.c.width * k, last.c.height * k); } overlay(); };
+    const sharp = async () => { if (task) { try { task.cancel(); } catch (e) { } } const off = document.createElement('canvas'); off.width = cv.width; off.height = cv.height; { const og = off.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, off.width, off.height); } const vp = page.getViewport({ scale: z * dpr, offsetX: ox * dpr, offsetY: oy * dpr });
+      const zz = z, x = ox, y = oy; task = page.render({ canvasContext: off.getContext('2d'), viewport: vp, background: '#fff' }); try { await task.promise; } catch (e) { return; } task = null; last = { c: off, z: zz, ox: x, oy: y }; if (zz === z && x === ox && y === oy) { g.drawImage(off, 0, 0); overlay(); } else quick(); };
+    const redraw = () => { box.querySelector('#pvz').textContent = Math.round(z / (Math.min(cv.width / dpr / v1.width, cv.height / dpr / v1.height)) * 100) + '%'; quick(); clearTimeout(tmr); tmr = setTimeout(sharp, 140); };
+    const zoomAt = (k, cx, cy) => { const nz = Math.max(0.2, Math.min(40, z * k)); k = nz / z; ox = cx - (cx - ox) * k; oy = cy - (cy - oy) * k; z = nz; redraw(); };
+    const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    size(); fit(); redraw();
+    cv.addEventListener('wheel', e => { e.preventDefault(); const [x, y] = at(e); zoomAt(Math.exp(-Math.max(-80, Math.min(80, e.deltaY)) * 0.0022), x, y); }, { passive: false });
+    const P0 = new Map(); let pin = null;
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); P0.set(e.pointerId, at(e)); cv.style.cursor = 'grabbing'; if (P0.size === 2) { const [a, b] = [...P0.values()]; pin = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), z }; } };
+    cv.onpointermove = e => { if (!P0.has(e.pointerId)) return; const p = at(e), q = P0.get(e.pointerId);
+      if (P0.size === 2 && pin) { P0.set(e.pointerId, p); const [a, b] = [...P0.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); zoomAt(pin.z * d / pin.d / z, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return; }
+      ox += p[0] - q[0]; oy += p[1] - q[1]; P0.set(e.pointerId, p); redraw(); };
+    cv.onpointerup = cv.onpointercancel = e => { P0.delete(e.pointerId); if (P0.size < 2) pin = null; cv.style.cursor = 'grab'; };
+    cv.ondblclick = e => { const [x, y] = at(e); zoomAt(2, x, y); };
+    const close = () => { removeEventListener('keydown', key, true); removeEventListener('resize', rs); box.remove(); try { doc.destroy(); } catch (e) { } };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } else if (e.key === '+' || e.key === '=') zoomAt(1.25, cv.clientWidth / 2, cv.clientHeight / 2); else if (e.key === '-') zoomAt(0.8, cv.clientWidth / 2, cv.clientHeight / 2); };
+    const rs = () => { size(); redraw(); };
+    addEventListener('keydown', key, true); addEventListener('resize', rs);
+    box.querySelector('.pvbar').onclick = e => { const b = e.target.closest('[data-pv]'); if (!b) return; const k = b.dataset.pv, c = [cv.clientWidth / 2, cv.clientHeight / 2];
+      if (k === 'x') close(); else if (k === 'in') zoomAt(1.4, ...c); else if (k === 'out') zoomAt(1 / 1.4, ...c); else if (k === 'fit') { fit(); redraw(); } else if (k === 'ov') { ov = !ov; b.classList.toggle('on', ov); redraw(); } };
+  }
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-wzbig]')) { e.preventDefault(); e.stopPropagation(); wBig().catch(err => alert('도면을 열지 못했습니다: ' + err.message)); } }, true);
   function wView(pts, mode, marks, drag) {
     // 질문 대상 부분을 확대해서 그린다 (표시는 옅게)
     const cv = $('wzcv'), mini = $('wzmini'); if (!cv) return;
@@ -1163,7 +1212,7 @@ RULES
     const pct = Math.round(idx / total * 100);
     P.ov('3D로 바꾸기 — ' + W.f.name, `<div class="wz">
  <div class="wzhd"><div class="wzbar"><i style="width:${q.phase === 'done' ? 100 : pct}%"></i></div><span class="mut">${q.phase === 'done' ? '완료' : idx + ' / ' + total}</span></div>
- <div class="wzmain"><canvas id="wzcv" width="1100" height="560"></canvas><canvas id="wzmini" width="220" height="150"></canvas></div>
+ <div class="wzmain"><button class="wzbig" data-wzbig title="도면을 화면 가득 선명하게 — 휠로 확대·축소, 끌어서 이동, Esc로 닫기">🔍 도면 크게 보기</button><canvas id="wzcv" width="1100" height="560"></canvas><canvas id="wzmini" width="220" height="150"></canvas></div>
  <h3 class="wzq" id="wzq0">${title}</h3>${W.ocrRun ? `<p class="wzocrb">⏳ <span id="wzocr">${E(W.ocrMsg || '도면 치수 읽는 중…')}</span> — 다 읽으면 길이가 자동으로 채워집니다.</p>` : ''}${body}
  <div class="row wzft"><button data-wz="back"${W.hist.length ? '' : ' disabled'}>← 이전</button><span style="flex:1"></span>${B && !B.run && W.batchI != null ? '' /* 목록으로 = 오른쪽 위 '← 확인 목록' (같은 단추 두 개 두지 않음) */ : '<button data-att="back">그만두기</button>'}<button data-wz="adv" class="ghost">고급 편집</button></div>
  <div id="wzmsg" class="mut"></div></div>`);
@@ -1577,6 +1626,8 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   document.getElementById('isob').addEventListener('click', wClick);
   const wcss = document.createElement('style');
   wcss.textContent = `.wz{max-width:1150px;margin:0 auto}.wzhd{display:flex;align-items:center;gap:10px;margin-bottom:8px}.wzbar{flex:1;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden}.wzbar i{display:block;height:100%;background:#0f766e}
+.wzbig{position:absolute;left:8px;top:8px;z-index:2;background:rgba(255,255,255,.92);border:1px solid #cbd5e1;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}.wzbig:hover{background:#f1f5f9}
+#pvw{position:fixed;inset:0;z-index:9999;background:#e2e8f0;display:flex;flex-direction:column}#pvw .pvbar{display:flex;gap:6px;align-items:center;padding:6px 10px;background:#fff;border-bottom:1px solid #cbd5e1;font-size:13px}#pvw .pvbar button{padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer}#pvw .pvbar button.on{background:#0f766e;color:#fff;border-color:#0f766e}#pvw canvas{flex:1;width:100%;min-height:0;touch-action:none;cursor:grab;background:#fff}
 .wzmain{position:relative;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff}#wzcv{display:block;width:100%;height:auto}#wzmini{position:absolute;right:8px;bottom:8px;width:200px;border:1px solid #94a3b8;background:#fff;opacity:.92}
 .wzq{font-size:20px;margin:14px 0 10px}.wzt{display:inline-block;background:#e0f2fe;color:#075985;border-radius:4px;padding:1px 8px;font-size:14px;vertical-align:middle}
 .wzb{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.wzb button{font-size:17px;padding:10px 16px;border-radius:8px;min-width:90px}.wzb button.on{outline:3px solid #0f766e}.wz button.big{font-size:18px;padding:12px 22px}.wz button.ghost{background:#f8fafc;color:#475569}.wzno{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0;padding:8px 10px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px}.wzno span{font-size:14px;color:#9a3412}.wzno button{font-size:15px;padding:7px 12px}.wz button.warn{background:#fff;color:#b91c1c;border-color:#fca5a5}
