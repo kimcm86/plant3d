@@ -14,7 +14,8 @@
   /* 1) pdf.js operator list → 선분·채움 도형 */
   async function readPage(pdfjs, page) {
     const vp = page.getViewport({ scale: 1 }), H = vp.height;
-    const ol = await page.getOperatorList(), O = pdfjs.OPS;
+    /* 주석층(검토 표시: 빨간 구름·치수·용접 번호 등)은 빼고 도면 본체만 — 주석 화살촉이 배관 위에 닿아 밸브로 읽히던 문제. 화면 표시(drawFile)에는 주석이 그대로 보임 */
+    let ol; try { ol = await page.getOperatorList({ annotationMode: (pdfjs.AnnotationMode && pdfjs.AnnotationMode.DISABLE) != null ? pdfjs.AnnotationMode.DISABLE : 0 }); } catch (e) { ol = await page.getOperatorList(); } const O = pdfjs.OPS;
     const segs = [], fills = [], arcs = [], rings = [];
     let pend = null, ctm = [1, 0, 0, 1, 0, 0], fillW = false, lw = 1; // fillW: 흰색 채움(가림막) — 윤곽선을 선으로 보지 않음, lw: 선 굵기
     const stack = [];
@@ -106,6 +107,10 @@
     return { W: vp.width, H, segs: out, fills, arcs, rings };
   }
 
+  /* 배관 위 가늘고 긴 칠한 삼각형 = 흐름 방향 화살표 (배관 가운데에 그림) — 밸브·플랜지 아님. segsF = 그 페이지 획 */
+  let segsF = [];
+  const flowArrow = (l, p) => { const onL0 = q => Math.abs(q[0] * l.n[0] + q[1] * l.n[1] - l.off) < 0.6; const fp = segsF.filter(q => dist(q[0], p) < 26 && dist(q[1], p) < 26 && !(onL0(q[0]) && onL0(q[1])) && Math.abs((q[0][0] + q[1][0]) / 2 * l.n[0] + (q[0][1] + q[1][1]) / 2 * l.n[1] - l.off) < 7).flatMap(q => [q[0], q[1]]); if (fp.length < 3) return false;
+    const al = fp.map(q => q[0] * l.u[0] + q[1] * l.u[1]), ac = fp.map(q => q[0] * l.n[0] + q[1] * l.n[1]), A = Math.max(...al) - Math.min(...al), C = Math.max(...ac) - Math.min(...ac); return A >= 3 * C && C <= 8 && A >= 5; };
   const isect = (l, m) => { const den = l.u[0] * m.u[1] - l.u[1] * m.u[0]; if (Math.abs(den) < 1e-6) return null; const pl = [l.n[0] * l.off, l.n[1] * l.off], pm = [m.n[0] * m.off, m.n[1] * m.off]; const t = ((pm[0] - pl[0]) * m.u[1] - (pm[1] - pl[1]) * m.u[0]) / den; const X = [pl[0] + l.u[0] * t, pl[1] + l.u[1] * t]; return { X, sl: X[0] * l.u[0] + X[1] * l.u[1], sm: X[0] * m.u[0] + X[1] * m.u[1] }; };
   /* 2) 분석 */
   /* 서포트 기호 찾기 — 배관 선에 붙은 작은 기호:
@@ -162,12 +167,17 @@
         const ring = out.find(o => o.how === 'ring' && dist(o.p, P(l, s)) < 6);
         if (ring) { ring.k = 'dummy'; return; }
         add(l, s, up ? 'hanger' : twin ? 'trunnion' : 'tpost', 'stem'); });
+      /* ⑤ 배관 양옆의 나란한 짧은 막대 한 쌍(=) + 지시선 화살촉이 막대에 닿음 (Isogen 서포트 표시: S6·S7 표지로 지시) */
+      const pb = loc.filter(z => z.len >= 5 && z.len <= 16 && angDiff(z.ang, lang) < 8 && Math.abs(z.a[1] - z.b[1]) < 1.2 && Math.abs(z.a[1]) > 2.5 && Math.abs(z.a[1]) < 10);
+      pb.forEach((z, i) => pb.slice(i + 1).forEach(w => { const cz = (z.a[0] + z.b[0]) / 2, cw = (w.a[0] + w.b[0]) / 2; if (Math.sign(z.a[1]) === Math.sign(w.a[1]) || Math.abs(cz - cw) > 0.7 * Math.min(z.len, w.len) || /* 아이소 방향으로 비켜 그려 막대 둘이 배관 방향으로 어긋나기도 함 */ Math.abs(Math.abs(z.a[1]) - Math.abs(w.a[1])) > 2) return;
+        const hit = (pg._arrows || []).some(t => [z, w].some(b => { const v = [b.q[1][0] - b.q[0][0], b.q[1][1] - b.q[0][1]], L2 = v[0] * v[0] + v[1] * v[1], tt = Math.max(0, Math.min(1, ((t.tip[0] - b.q[0][0]) * v[0] + (t.tip[1] - b.q[0][1]) * v[1]) / L2)); return Math.hypot(b.q[0][0] + v[0] * tt - t.tip[0], b.q[0][1] + v[1] * tt - t.tip[1]) < 2; }));
+        if (hit) add(l, (cz + cw) / 2, 'shoe', 'bars'); }));
     });
     out.forEach(o => { if (o.how === 'ring' && o.k === 'ring') o.k = 'shoe'; }); /* 현장 도면의 ⊕ 등: 종류 모름 → 기본 받침(슈) */
     return out;
   }
   function analyze(pg) {
-    const { segs, fills } = pg;
+    const { segs, fills } = pg; segsF = segs;
     // 용접점(작은 채움 원)·화살촉(채움 삼각형)
     const dots = [], arrows = [], small = [];
     // 원형도: 모든 점이 중심에서 같은 거리 (글자 'o'·'0' 등 제외) — 다른 출력기(브라우저 인쇄 등)는 용접점을 조금 크게 그린다
@@ -191,8 +201,12 @@
       segs.forEach(q => { if (q.w == null) return; const Ln = dist(q[0], q[1]); if (Ln < 2) return; const k = Math.round(q.w * 20) / 20; all[k] = (all[k] || 0) + Ln;
         const ang = deg(q[1][0] - q[0][0], q[1][1] - q[0][1]); if (Ln >= 6 && (angDiff(ang, 30) < 2.2 || angDiff(ang, 150) < 2.2 || (angDiff(ang, 90) < 2.2 && Ln < 0.4 * (pg.H || 1e9)))) hz[k] = (hz[k] || 0) + Ln; }); /* 세로 배관만 있는 도면도: 테두리 같은 아주 긴 세로선은 뺌 */
       const dom = +(Object.entries(all).sort((a, b) => b[1] - a[1])[0] || [0])[0];
-      const big = Object.keys(hz).map(Number).filter(k => hz[k] >= 80 && k >= 0.9 && k >= 2 * dom).sort((a, b) => b - a);
-      if (big.length) TH = analyze.TH = big[0] * 0.8;
+      /* 가장 흔한 굵기를 '비스듬한 선(30°·150°)'에서도 따로 봄 — 표·표제란 굵은 가로세로선이 많은 도면(Isogen A1)에서 전체 최빈값이 표 선 굵기가 되어 배관을 못 찾던 문제 */
+      const dg = {}; segs.forEach(q => { if (q.w == null) return; const Ln = dist(q[0], q[1]); if (Ln < 2) return; const ang = deg(q[1][0] - q[0][0], q[1][1] - q[0][1]); if (angDiff(ang, 30) < 2.2 || angDiff(ang, 150) < 2.2) { const k = Math.round(q.w * 20) / 20; dg[k] = (dg[k] || 0) + Ln; } });
+      const domD = +(Object.entries(dg).sort((a, b) => b[1] - a[1])[0] || [dom])[0];
+      let big = Object.keys(hz).map(Number).filter(k => hz[k] >= 80 && k >= 0.9 && k >= 2 * dom).sort((a, b) => b - a);
+      if (!big.length) big = Object.keys(dg).map(Number).filter(k => dg[k] >= 80 && k >= 0.9 && k >= 2 * domD).sort((a, b) => b - a);
+      if (big.length) { const below = Object.keys(all).map(Number).filter(k => k < big[0] && k >= big[0] * 0.8); TH = analyze.TH = below.length ? Math.max(...below) + 0.01 : big[0] * 0.8; }
     }
     const thk = q => TH > 0 && q.w != null && q.w >= TH;
     // 축 방향 선분 → 선(line) 그룹으로 병합
@@ -304,7 +318,7 @@
       if (TH && !(c.w >= TH)) return; const ch = dist(c[0], c[1]); if (ch < 2 || ch > 80) return;
       /* 원호 끝이 배관 끝에 붙거나, 배관 연장선 위 조금 앞(원호 시작 전 짧은 직선 토막)에 있음 */
       const endAt = p => { let best = null; bridged.forEach(l => { if (TH && !((l.tcov || 0) > 0.3 * l.len)) return; if (l.len < 15) return; /* 짧은 획(플랜지 면 등)은 벤드로 잇는 배관이 아님 */ const sp = p[0] * l.u[0] + p[1] * l.u[1], o = Math.abs(p[0] * l.n[0] + p[1] * l.n[1] - l.off);
-        [['s0', l.a, l.s0 - sp], ['s1', l.b, sp - l.s1]].forEach(([k, e, ahead]) => { const d = dist(e, p); if ((d < 1.6 || (o < 1.5 && ahead > -1 && ahead < 14)) && (!best || d < best.d)) best = { l, k, d }; }); }); return best; };
+        [['s0', l.a, l.s0 - sp], ['s1', l.b, sp - l.s1]].forEach(([k, e, ahead]) => { const d = dist(e, p); if ((d < 1.6 || (o < 1.5 && ahead > -5 && ahead < 14)) && (!best || d < best.d)) best = { l, k, d }; /* 원호 첫 토막이 배관 선과 한 방향이라 배관에 먼저 붙어 버린 경우(배관 끝이 원호 안쪽으로 조금 들어감)도 */ }); }); return best; };
       const A = endAt(c[0]), B = endAt(c[1]); if (!A || !B || A.l === B.l || A.l.ax === B.l.ax) return;
       const xi = isect(A.l, B.l); if (!xi || dist(xi.X, c[0]) > ch * 1.2 || dist(xi.X, c[1]) > ch * 1.2) return;
       const ext = (o, s) => { if (o.k === 's0') { if (s < o.l.s0) o.l.s0 = s; } else if (s > o.l.s1) o.l.s1 = s; o.l.a = P(o.l, o.l.s0); o.l.b = P(o.l, o.l.s1); o.l.len = o.l.s1 - o.l.s0; o.l.tcov = (o.l.tcov || 0) + ch; o.l.bend = 1; };
@@ -381,6 +395,7 @@
         const arrowV = diag.length >= 2 && diag.every(m => m.apx != null && Math.abs(m.apx - diag[0].apx) < 1.2) && (diag.every(m => m.far > m.apx) || diag.every(m => m.far < m.apx));
         /* 밸브(⋈·✕): 배관 위 한 점에서 만나거나 엇갈리는 빗선이 그 점 앞뒤·배관 양쪽으로 벌어짐. 레듀서 옆선(배관에 안 닿음)·지지대는 아님 */
         const vx = diag.filter(m => m.tch).some(m0 => { const Q = [].concat(...diag.filter(m => m.tch && Math.abs(m.sxx - m0.sxx) < 1.5).map(m => m.qs)); return ['u+', 'u-', 'd+', 'd-'].every(k => Q.includes(k)); }); /* 네 사분면 모두 — 한 방향 빗금(✓ 하나)만 있는 곳은 아님 */
+        if (flowArrow(l, fp)) return; /* 칠한 흐름 화살표(▶)의 밑변·빗변이 플랜지·밸브 획처럼 보임 */
         if (diag.length >= 2 && !arrowV && vx) l.feats.push({ t: 'valve', s });
         else if (axc.length >= 2 && span < 7) l.feats.push({ t: 'flange', s });
       });
@@ -439,7 +454,7 @@
       const own = pipes.filter(m => onPipe(m, p) != null).sort((x, y) => y.len - x.len);
       if (!own.length) return; const l = own[0], sv = Math.min(l.s1 - 0.6, Math.max(l.s0 + 0.6, onPipe(l, p)));
       /* 배관 위 칠한 가늘고 긴 삼각형 = 흐름 방향 화살표(배관 가운데에 그림) — 밸브 아님 */
-      { const fp = segs.filter(q => dist(q[0], p) < 16 && dist(q[1], p) < 16 && !(onLine(l, q[0], 0.6) != null && onLine(l, q[1], 0.6) != null)).flatMap(q => [q[0], q[1]]); if (fp.length >= 3) { const al = fp.map(q => q[0] * l.u[0] + q[1] * l.u[1]), ac = fp.map(q => q[0] * l.n[0] + q[1] * l.n[1]), A = Math.max(...al) - Math.min(...al), C = Math.max(...ac) - Math.min(...ac); if (A >= 3 * C && C <= 4 && A >= 5) return; } }
+      if (flowArrow(l, p)) return;
       const nf = (l.feats || []).filter(f => f.t === 'flange' && Math.abs(f.s - sv) <= 9).map(f => f.s);
       l.feats = (l.feats || []).filter(f => Math.abs(f.s - sv) > 9); // 밸브 양옆 플랜지 표시는 밸브(플랜지형)에 포함
       l.feats.push(Object.assign({ t: 'valve', s: sv, vt: 'gate', iso: true }, nf.length ? { abs: nf, flg: true } : {})); l.feats.sort((x, y) => x.s - y.s);
@@ -481,6 +496,12 @@
         const ov = Math.min(a.s1, b.s1) - Math.max(a.s0, b.s0); if (ov < 0.5 * Math.min(a.s1 - a.s0, b.s1 - b.s0)) return;
         const sv = Math.min(l.s1 - 0.6, Math.max(l.s0 + 0.6, (Math.max(a.s0, b.s0) + Math.min(a.s1, b.s1)) / 2));
         if ((l.feats || []).some(f => ((f.t === 'valve' && f.iso) || f.t === 'reducer') && Math.abs(f.s - sv) < 8)) return;
+        /* 배관 끝의 사다리꼴 + 넓은 쪽 끝에 플랜지 면 획(배관을 가로지르는 긴 획) = 웰드넥 플랜지 허브(Isogen 윤곽선) — 레듀서 아님 */
+        { const sw = a.taper > 0 ? Math.max(a.s1, b.s1) : Math.min(a.s0, b.s0), sn = a.taper > 0 ? Math.min(a.s0, b.s0) : Math.max(a.s1, b.s1), wd = Math.max(Math.abs(a.o0), Math.abs(a.o1), Math.abs(b.o0), Math.abs(b.o1)) * 2;
+          /* 좁은 끝이 배관 끝에 붙고 넓은 끝이 배관 밖으로 나감 = 끝 플랜지 허브 */
+          const ends = [l.s0, l.s1].filter(e => Math.abs(e - sn) < 4 && (sw - e) * (e === l.s0 ? -1 : 1) > 3);
+          if (ends.length) { const face = segs.some(q => { if (q.isFill) return false; const L2 = dist(q[0], q[1]); if (L2 < wd * 1.2 || L2 > 40) return false; if (angDiff(deg(q[1][0] - q[0][0], q[1][1] - q[0][1]), deg(l.u[0], l.u[1])) < 40) return false; const m = [(q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2]; return Math.abs(m[0] * l.u[0] + m[1] * l.u[1] - sw) < 4 && Math.abs(m[0] * l.n[0] + m[1] * l.n[1] - l.off) < L2 / 2; });
+            if (face) { (l.endFl = l.endFl || []).push(P(l, ends[0])); return; } } }
         l.feats = (l.feats || []).filter(f => Math.abs(f.s - sv) > (f.t === 'valve' ? 7 : 5)); // 레듀서 빗변을 밸브로 읽은 것 제거
         l.feats.push({ t: 'reducer', s: sv, big: a.taper }); l.feats.sort((x, y) => x.s - y.s); // big: +1 = s가 커지는 쪽이 큰 관
       }));
@@ -514,7 +535,9 @@
         if (dots.some(d => { const sp = onLine(l, d, 1.5); return sp != null && sp > lo && sp < hi; })) return;
         l.feats = l.feats.filter(x => x !== f); (l.endFl = l.endFl || []).push(ep); l.endStub = true;
       }); });
-    const sups = findSups(pg, pipes, P, valves.concat(...pipes.map(l => (l.feats || []).filter(f => f.t === 'valve' || f.t === 'flange').map(f => P(l, f.s)))));
+    for (let i = valves.length - 1; i >= 0; i--) if (pipes.some(l => onL(l, valves[i], 2) && flowArrow(l, valves[i]))) valves.splice(i, 1); /* 흐름 화살표는 밸브 아님 */
+    pg._arrows = arrows; const sups = findSups(pg, pipes, P, valves.concat(...pipes.map(l => (l.feats || []).filter(f => f.t === 'valve' || f.t === 'flange').map(f => P(l, f.s)))));
+    pipes.forEach(l => { if (l.feats) l.feats = l.feats.filter(f => !((f.t === 'flange' || f.t === 'valve') && flowArrow(l, P(l, f.s)))); }); /* 흐름 화살표 자리에 잡힌 플랜지·밸브 표시 지움 */
     return { pipes, dots, arrows, merged, P, valves, caps, skews, segs, sups, welds: sups.welds || [], _br: bridged, _keep: keep };
   }
 

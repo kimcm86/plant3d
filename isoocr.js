@@ -98,8 +98,14 @@
           const nx = frag.find(b => !used.has(b) && !chain.includes(b) && Math.abs(((b.ang - cur.ang) % 360 + 540) % 360 - 180) < 4 && Math.abs(b.h - cur.h) < 0.3 * cur.h && Math.hypot(b.x - ex[0], b.y - ex[1]) < 0.45 * cur.h);
           if (!nx) break; chain.push(nx); cur = nx; }
         if (chain.length > 1) { chain.forEach(c => used.add(c)); const L = chain[chain.length - 1], x1 = L.x + L.u[0] * L.w, y1 = L.y + L.u[1] * L.w; merged.push(Object.assign({}, a0, { t: chain.map(c => c.t.trim()).join(''), w: Math.hypot(x1 - a0.x, y1 - a0.y), cx: (a0.cx + L.cx) / 2, cy: (a0.cy + L.cy) / 2 })); } });
+      /* 동그라미·타원 풍선 안의 숫자(자재 번호·조각 번호 ①) = 치수 아님: 둘레 8방향 중 7곳 이상을 짧은 곡선 획이 감쌈 */
+      const SG = (segs || []).filter(q => !q.isFill && Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) < 16);
+      const inBubble = it => { const h = it.h || 3, c = [it.cx, it.cy], R0 = 0.4 * h, R1 = Math.max(2.6 * h, 0.75 * (it.w || 0) + 1.6 * h), oc = new Set();
+        SG.forEach(q => { if (Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) > 1.3 * h) return; const d0 = Math.hypot(q[0][0] - c[0], q[0][1] - c[1]), d1 = Math.hypot(q[1][0] - c[0], q[1][1] - c[1]); if (d0 < R0 || d1 < R0 || d0 > R1 || d1 > R1) return;
+          [q[0], q[1], [(q[0][0] + q[1][0]) / 2, (q[0][1] + q[1][1]) / 2]].forEach(p => oc.add(Math.floor(((Math.atan2(p[1] - c[1], p[0] - c[0]) + Math.PI) / (2 * Math.PI)) * 8) % 8)); });
+        return oc.size >= 7; };
       /* 숫자 표기 여러 꼴: 1,250 · 1250mm · (1250) · 1250.0 · 152.5 */
-      TXT.filter(it => !used.has(it)).concat(merged).forEach(it => { const t0 = it.t.replace(/[,\s]/g, '').replace(/mm$/i, ''), mm = t0.match(/^\(?([1-9]\d{0,5})(\.\d)?\)?$/); if (!mm) return; const t = mm[1] + (mm[2] && mm[2] !== '.0' ? mm[2] : ''); const m = [it.cx, it.cy]; if (opts.near && opts.near.length && !opts.near.some(([p, q]) => segDist(m, p, q) < NEAR)) return; out.push({ v: +t, txt: t, c: 99, p: m, ang: it.ang, h: it.h, var: -1 }); });
+      TXT.filter(it => !used.has(it)).concat(merged).filter(it => !inBubble(it)).forEach(it => { const t0 = it.t.replace(/[,\s]/g, '').replace(/mm$/i, ''), mm = t0.match(/^\(?([1-9]\d{0,5})(\.\d)?\)?$/); if (!mm) return; const t = mm[1] + (mm[2] && mm[2] !== '.0' ? mm[2] : ''); const m = [it.cx, it.cy]; if (opts.near && opts.near.length && !opts.near.some(([p, q]) => segDist(m, p, q) < NEAR)) return; out.push({ v: +t, txt: t, c: 99, p: m, ang: it.ang, h: it.h, var: -1 }); });
       return out; }
     const prog = opts.progress || (() => {});
     const MAXL = opts.maxStroke || 8, NEAR = opts.nearDist || 60;
@@ -162,9 +168,12 @@
     const key = Math.round(((Math.atan2(u[1], u[0]) * 180 / Math.PI) % 180 + 180) % 180); n._sp = n._sp || {}; if (key in n._sp) return n._sp[key]; n._sp[key] = null;
     if (!arrows || !segs) return null;
     const hh = Math.max(6, 1.8 * (n.h || 4));
-    const tips = arrows.filter(t => { const dl = Math.hypot(t.dir[0], t.dir[1]) || 1; if (Math.abs((t.dir[0] * u[0] + t.dir[1] * u[1]) / dl) < 0.95) return false; const w = [t.tip[0] - n.p[0], t.tip[1] - n.p[1]]; return Math.abs(w[0] * u[1] - w[1] * u[0]) < hh && Math.abs(w[0] * u[0] + w[1] * u[1]) < 500; })
-      .map(t => ({ p: t.tip, s: (t.tip[0] - n.p[0]) * u[0] + (t.tip[1] - n.p[1]) * u[1] }));
-    const A = tips.filter(x => x.s < 0).sort((x, y) => y.s - x.s)[0], B = tips.filter(x => x.s > 0).sort((x, y) => x.s - y.s)[0]; if (!A || !B) return null;
+    const tips = arrows.filter(t => { const dl = Math.hypot(t.dir[0], t.dir[1]) || 1; if (Math.abs((t.dir[0] * u[0] + t.dir[1] * u[1]) / dl) < 0.95) return false; const w = [t.tip[0] - n.p[0], t.tip[1] - n.p[1]]; return Math.abs(w[0] * u[1] - w[1] * u[0]) < hh && Math.abs(w[0] * u[0] + w[1] * u[1]) < 1600; })
+      .map(t => ({ p: t.tip, s: (t.tip[0] - n.p[0]) * u[0] + (t.tip[1] - n.p[1]) * u[1], o: (t.tip[0] - n.p[0]) * u[1] - (t.tip[1] - n.p[1]) * u[0] }));
+    /* 치수선이 여러 줄 겹쳐 있으면(부분 치수 줄 + 전체 치수 줄) 글자에 가장 가까운 줄에서 양쪽 화살촉이 다 있는 줄을 씀 */
+    let A = null, B = null; for (const o of tips.map(x => x.o).sort((x, y) => Math.abs(x) - Math.abs(y))) { const T2 = tips.filter(x => Math.abs(x.o - o) < 1.5);
+      const a2 = T2.filter(x => x.s < 0).sort((x, y) => y.s - x.s)[0], b2 = T2.filter(x => x.s > 0).sort((x, y) => x.s - y.s)[0]; if (a2 && b2) { A = a2; B = b2; break; } }
+    if (!A || !B) { A = tips.filter(x => x.s < 0).sort((x, y) => y.s - x.s)[0]; B = tips.filter(x => x.s > 0).sort((x, y) => x.s - y.s)[0]; } if (!A || !B) return null;
     const foot = tip => { let best = null;
       segs.forEach(q => { if (q.isFill) return; const a = q[0], b = q[1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 5) return; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; if (Math.abs(e[0] * u[0] + e[1] * u[1]) > 0.94) return; /* 치수선과 나란한 선은 보조선 아님 */
         const w = [tip[0] - a[0], tip[1] - a[1]], tt = w[0] * e[0] + w[1] * e[1]; if (Math.abs(w[0] * e[1] - w[1] * e[0]) > 1.2 || tt < -3 || tt > L + 3) return;
@@ -181,6 +190,13 @@
           const den = e[0] * lu[1] - e[1] * lu[0]; if (Math.abs(den) < 0.2) return; const k = ((p0[0] - tip[0]) * lu[1] - (p0[1] - tip[1]) * lu[0]) / den, F = [tip[0] + e[0] * k, tip[1] + e[1] * k];
           const ft = ((F[0] - p0[0]) * lu[0] + (F[1] - p0[1]) * lu[1]) / lL; if (ft < -0.15 || ft > 1.15 || k * sg < 0 || Math.abs(k) > reach) return;
           if (!best || Math.abs(k) < Math.abs(best.k)) best = { k, F }; }); });
+      if (!best) { /* 치수선 화살촉이 보조선 없이 다른 배관(경로 선)에 바로 닿음 → 그 배관과 이 방향 배관의 교점(엘보 중심)까지 */
+        lines.forEach(([a, b]) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 5) return; const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; if (Math.abs(e[0] * u[0] + e[1] * u[1]) > 0.94) return;
+          const w = [tip[0] - a[0], tip[1] - a[1]], tt = w[0] * e[0] + w[1] * e[1]; if (Math.abs(w[0] * e[1] - w[1] * e[0]) > 1.5 || tt < -3 || tt > L + 3) return;
+          lines.forEach(([p0, p1]) => { const lL = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (lL < 2) return; const lu = [(p1[0] - p0[0]) / lL, (p1[1] - p0[1]) / lL]; if (Math.abs(lu[0] * u[0] + lu[1] * u[1]) < 0.985) return;
+            const den = e[0] * lu[1] - e[1] * lu[0]; if (Math.abs(den) < 0.2) return; const k = ((p0[0] - tip[0]) * lu[1] - (p0[1] - tip[1]) * lu[0]) / den, F = [tip[0] + e[0] * k, tip[1] + e[1] * k];
+            const ft = ((F[0] - p0[0]) * lu[0] + (F[1] - p0[1]) * lu[1]) / lL, fa = tt + k; if (ft < -0.02 || ft > 1.02 || fa < -3 || fa > L + 3) return; /* 교점이 두 배관 선 위(끝)에 있어야 */
+            if (!best || Math.abs(k) < Math.abs(best.k)) best = { k, F }; }); }); }
       return best && best.F; };
     const F1 = foot(A.p), F2 = foot(B.p); if (!F1 || !F2) return null;
     return n._sp[key] = [F1, F2];
@@ -198,6 +214,8 @@
       const A = C.filter(c => c.t < ts), B = C.filter(c => c.t > ts); let best = null;
       A.forEach(a => B.forEach(b => { if (Math.abs(a.d - b.d) > 6 || Math.sign(a.d) !== Math.sign(b.d)) return; const sc = Math.abs(a.d) + Math.abs(a.t - ts / 2) * L * 0.3 + Math.abs(b.t - (1 + ts) / 2) * L * 0.3; if (!best || sc < best.sc) best = { a, b, sc }; }));
       if (!best || C.some(c => c !== best.a && c !== best.b && Math.abs(c.d - best.a.d) < 6 && c.t > 0.1 && c.t < 0.9 && Math.abs(c.t - ts) > 0.08)) return; /* 구간 전체를 재는 치수가 따로 있으면 쓰지 않음 */
+      /* 보조선·화살촉으로 이 구간 처음~끝을 통째로 재는 치수(전체 치수 줄)가 있으면 서포트 위치 치수를 더하지 않음 */
+      if (nums.some(n => { if (adf(n.ang, sa) > 18 || !(n.v > 0)) return false; const z = numSpan(n, u, arrows, segs, lines); if (!z) return false; const f = z.map(F => (F[0] - p0[0]) * u[0] + (F[1] - p0[1]) * u[1]); return Math.abs(Math.min(...f)) < 4 && Math.abs(Math.max(...f) - L) < 4; })) return;
       const n1 = nums[best.a.ni], n2 = nums[best.b.ni]; used.add(best.a.ni); used.add(best.b.ni); pre.add(ri + ':' + si);
       s.ocr = { v: n1.v + n2.v, c: Math.min(n1.c, n2.c), p: n2.p, h: n2.h, amb: false, off: false, sum: [n1.v, n2.v], ps: [n1.p, n2.p] };
     })));
@@ -270,6 +288,20 @@
         const v = [n.p[0] - s._p[0], n.p[1] - s._p[1]], t = v[0] * u[0] + v[1] * u[1], d = Math.abs(v[0] * u[1] - v[1] * u[0]);
         if (Math.abs(t) > 85 || d > 70) return; /* 치수선은 배관에서 띄워 그림 — 다른 치수 찾기와 같은 70pt */ /* 짧은 면간 치수는 글자를 치수선 밖으로 빼 쓰는 일이 많음 → 85pt까지, 멀수록 감점 */ const sc = Math.abs(t) + d * .5 + (Math.abs(t) > 40 ? 25 : 0); if (!best || sc < best.sc) best = { sc, ni }; });
       if (best) { used.add(best.ni); const n = nums[best.ni]; s.f2f = { v: n.v, c: n.c, p: n.p }; }
+    }));
+    /* 서포트 위치 치수: 구간 끝(엘보 등)이나 다른 서포트에서 서포트까지 잰 치수 → 서포트를 그 mm 자리에 (그림 비율 대신) */
+    route.runs.forEach((r, ri) => r.steps.forEach((s, si) => {
+      const p0 = si === 0 ? r._p0 : r.steps[si - 1]._p, p1 = s._p; if (!p0 || !p1) return; const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]); if (L < 8) return;
+      const u = [(p1[0] - p0[0]) / L, (p1[1] - p0[1]) / L], sa = Math.atan2(u[1], u[0]) * 180 / Math.PI, adiff = (x, y) => { let q = Math.abs(((x - y) % 180 + 180) % 180); return Math.min(q, 180 - q); };
+      const sps = (route._sups || []).map(sp => { const w = [sp.p[0] - p0[0], sp.p[1] - p0[1]], t = w[0] * u[0] + w[1] * u[1]; return Math.abs(w[0] * u[1] - w[1] * u[0]) < 4 && t > 3 && t < L - 3 ? { sp, s: t } : null; }).filter(Boolean); if (!sps.length) return;
+      const D = s.ocr && s.ocr.v > 0 ? s.ocr.v : null, pts = [{ s: 0, mm: 0 }, { s: L, mm: D }].concat(sps.map(z => ({ s: z.s, sp: z.sp, mm: null }))), ed = [];
+      const at = f => pts.find(q => Math.abs(q.s - f) < 4);
+      nums.forEach((n, ni) => { if (used.has(ni) || adiff(n.ang, sa) > 18 || !(n.v > 0)) return; const z = numSpan(n, u, arrows, segs, lines); if (!z) return;
+        const f = z.map(F => [(F[0] - p0[0]) * u[0] + (F[1] - p0[1]) * u[1], Math.abs((F[0] - p0[0]) * u[1] - (F[1] - p0[1]) * u[0])]); if (f.some(x => x[1] > 3)) return;
+        const A = at(Math.min(f[0][0], f[1][0])), B = at(Math.max(f[0][0], f[1][0])); if (A && B && A !== B && (A.sp || B.sp)) ed.push({ A, B, v: n.v, ni }); });
+      for (let k = 0; k < 6; k++) ed.forEach(e => { if (e.A.mm != null && e.B.mm == null) { e.B.mm = e.A.mm + e.v; e.ok = 1; } else if (e.B.mm != null && e.A.mm == null) { e.A.mm = e.B.mm - e.v; e.ok = 1; } else if (e.A.mm != null && e.B.mm != null && Math.abs(e.B.mm - e.A.mm - e.v) < 3) e.ok = 1; });
+      pts.forEach(q => { if (q.sp && q.mm != null && q.mm > 0 && (D == null || q.mm < D)) { q.sp.mm = q.mm; q.sp.ps = ed.filter(e => e.ok && (e.A === q || e.B === q)).map(e => nums[e.ni].p); } });
+      ed.forEach(e => { if (e.ok) used.add(e.ni); });
     }));
     return done.size + pre.size;
   }
@@ -528,8 +560,12 @@
     }
     lab('area', /^AREA$/); lab('unit', /^UNIT$/); lab('wps', /^WPS$/);
     if (out.line_no) { /* 크기는 라인 번호 맨 앞(4"-P-1001) 또는 가운데(SW06002-4"-B01A) */ const m = out.line_no.match(/^(\d+(?:\.\d+|[-\s]\d+\/\d+|\/\d+)?)"/) || out.line_no.match(/-(\d+(?:\.\d+|[-\s]\d+\/\d+|\/\d+)?)"(?=-|$)/); if (m) out.nps = sizeNum(m[1] + '"'); }
+    /* 미터계 호칭(DN): 라인 번호에 인치 표기가 없으면 도면 글자 '50DN'·'DN50' 중 가장 많은 것 → 인치 (DN50 = 2") */
+    if (!out.nps) { const cnt = {}; U.forEach(x => { const m = x.u.replace(/\s+/g, '').match(/^(\d{2,4})DN$|^DN(\d{2,4})$/); const v = m && DN2NPS[m[1] || m[2]]; if (v) cnt[v] = (cnt[v] || 0) + 1; });
+      const best = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0]; if (best) { out.nps = sizeNum(best + '"'); out.dn = true; } }
     return out;
   }
+  const DN2NPS = { 6: '1/8', 8: '1/4', 10: '3/8', 15: '1/2', 20: '3/4', 25: '1', 32: '1-1/4', 40: '1-1/2', 50: '2', 65: '2-1/2', 80: '3', 90: '3-1/2', 100: '4', 125: '5', 150: '6', 200: '8', 250: '10', 300: '12', 350: '14', 400: '16', 450: '18', 500: '20', 550: '22', 600: '24', 650: '26', 700: '28', 750: '30', 800: '32', 900: '36', 1000: '40', 1050: '42', 1200: '48' };
 
   /* ---------- 다른 장으로 이어지는 표시 / 좌표 (아이소 방향 글자) ---------- */
   async function readIsoText(segs, page, opts) {
@@ -605,5 +641,5 @@
     await setP(w, '0123456789', 11);
     return res;
   }
-  window.P3DOCR = { _wa: T => wordAngles(T, VARS), _span: numSpan, readBOMText, catDesc, setText, readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
+  window.P3DOCR = { DN2NPS, _wa: T => wordAngles(T, VARS), _span: numSpan, readBOMText, catDesc, setText, readNear, readNumbers, assign, getWorker, readWords, readBOM, readTitle, readCell, readIsoText, seeSheets, coordsOf, catOf, sizeNum, npsOf, gridOf, readColumn };
 })();

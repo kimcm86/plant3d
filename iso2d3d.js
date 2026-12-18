@@ -119,7 +119,7 @@ RULES
     const tees = {}, runs = {}, equips = {};
     /* 도면에서 찾은 서포트 기호 → 놓인 구간(앞 마디 ~ 이 마디)과 그 안의 비율. 구간 거리(mm) × 비율로 3D 위치를 정한다 */
     const supAt = {}, supPend = [];
-    (R._sups || []).forEach(u => { let best = null; (R.runs || []).forEach((r, ri) => { let a = r._p0; (r.steps || []).forEach((st, si) => { const b = st._p; if (a && b) { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy; if (L2 > 4) { const t = ((u.p[0] - a[0]) * dx + (u.p[1] - a[1]) * dy) / L2, ds = Math.hypot(a[0] + dx * t - u.p[0], a[1] + dy * t - u.p[1]); if (t > 0.01 && t < 0.99 && ds < 4 && (!best || ds < best.ds)) best = { ri, si, t, ds }; } } if (b) a = b; }); }); if (best) (supAt[best.ri + ':' + best.si] = supAt[best.ri + ':' + best.si] || []).push({ t: best.t, k: u.k }); });
+    (R._sups || []).forEach(u => { let best = null; (R.runs || []).forEach((r, ri) => { let a = r._p0; (r.steps || []).forEach((st, si) => { const b = st._p; if (a && b) { const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy; if (L2 > 4) { const t = ((u.p[0] - a[0]) * dx + (u.p[1] - a[1]) * dy) / L2, ds = Math.hypot(a[0] + dx * t - u.p[0], a[1] + dy * t - u.p[1]); if (t > 0.01 && t < 0.99 && ds < 4 && (!best || ds < best.ds)) best = { ri, si, t, ds }; } } if (b) a = b; }); }); if (best) (supAt[best.ri + ':' + best.si] = supAt[best.ri + ':' + best.si] || []).push({ t: best.t, k: u.k, mm: u.mm }); });
     const EQT = ['pump', 'vessel', 'reactor', 'drum', 'hx'];
     function placeEquip(q, J, out, npsHere, ri, si) {
       const kind = EQT.includes(q.kind) ? q.kind : 'vessel', tag = q.tag || (P.T[kind].p + '-?');
@@ -222,7 +222,7 @@ RULES
         if (ended) { errs.push({ ri, si, msg: '끝 다음에 있는 항목은 무시됨' }); return; }
         const D = +p.d || 0, d = st.dir, C = add3(st.cen, d, D);
         p._c = C; p._din = d; p._nps = st.nps;
-        (supAt[ri + ':' + si] || []).forEach(u => supPend.push({ pos: add3(st.cen, d, D * u.t), axis: d, nps: st.nps, k: u.k, ln: base.ln }));
+        (supAt[ri + ':' + si] || []).forEach(u => supPend.push({ pos: add3(st.cen, d, u.mm > 0 && u.mm < D ? u.mm : D * u.t), /* 도면 치수로 정한 서포트 자리(mm) 우선 */ axis: d, nps: st.nps, k: u.k, ln: base.ln }));
         switch (p.t) {
           case 'elbow': {
             if (!P.DIR[p.to]) { errs.push({ ri, si, msg: '꺾이는 방향이 없음' }); return; }
@@ -1089,11 +1089,27 @@ RULES
     box.querySelector('.pvbar').onclick = e => { const b = e.target.closest('[data-pv]'); if (!b) return; const k = b.dataset.pv, c = [cv.clientWidth / 2, cv.clientHeight / 2];
       if (k === 'x') close(); else if (k === 'in') zoomAt(1.4, ...c); else if (k === 'out') zoomAt(1 / 1.4, ...c); else if (k === 'fit') { fit(); redraw(); } else if (k === 'ov') { ov = !ov; b.classList.toggle('on', ov); redraw(); } };
   }
-  /* 작은 도면 그림에서 Ctrl+휠(확대 방향) 또는 두 번 누르기 → 그 자리를 크게 보기로 */
-  const wzAt = e => { const cv = $('wzcv'); if (!cv || !W || !W.vt) return null; const b = cv.getBoundingClientRect(), c = [(e.clientX - b.left) * cv.width / b.width, (e.clientY - b.top) * cv.height / b.height]; return [(c[0] / W.vt.sc + W.vt.x0) / W.vt.K, (c[1] / W.vt.sc + W.vt.y0) / W.vt.K]; };
-  document.addEventListener('wheel', e => { if (!e.ctrlKey || !e.target || e.target.id !== 'wzcv' || e.deltaY >= 0) return; const p = wzAt(e); if (!p) return; e.preventDefault(); wBig({ p, k: 3 }).catch(() => { }); }, { passive: false, capture: true });
-  document.addEventListener('dblclick', e => { if (!e.target || e.target.id !== 'wzcv') return; const p = wzAt(e); if (!p) return; e.preventDefault(); wBig({ p, k: 3 }).catch(() => { }); }, true);
-  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-wzbig]')) { e.preventDefault(); e.stopPropagation(); wBig().catch(err => alert('도면을 열지 못했습니다: ' + err.message)); } }, true);
+  /* 도면 틀 안에서 확대·축소·이동 (질문 표시·고르기 그대로). W.vz = 사용자가 정한 보기 영역(큰 그림 px), 없으면 질문 자리 자동 맞춤.
+     확대하면 원본 PDF를 그 영역만 다시 그려 선명하게 (W._sharp) */
+  const wzC = e => { const cv = $('wzcv'), b = cv.getBoundingClientRect(); return [(e.clientX - b.left) * cv.width / b.width, (e.clientY - b.top) * cv.height / b.height]; };
+  const wzRe = () => { if (W && W._vargs) wView(...W._vargs); };
+  function wzZoom(k, c) { if (!W || !W.vcur) return; const cv = $('wzcv'), v = W.vcur, VW = cv.width, VH = cv.height; c = c || [VW / 2, VH / 2];
+    const bx = v.x0 + c[0] / VW * v.w, by = v.y0 + c[1] / VH * v.h, nw = Math.max(VW * 0.08, Math.min(W.big.width * 1.6, v.w * k)), nh = nw * VH / VW;
+    W.vz = { x0: bx - c[0] / VW * nw, y0: by - c[1] / VH * nh, w: nw, h: nh }; wzRe(); }
+  document.addEventListener('wheel', e => { if (!e.target || e.target.id !== 'wzcv' || !W || !W.vcur) return; e.preventDefault(); wzZoom(Math.exp(Math.max(-80, Math.min(80, e.deltaY)) * 0.0022), wzC(e)); }, { passive: false, capture: true });
+  let wzPan = null;
+  document.addEventListener('pointerdown', e => { if (!e.target || e.target.id !== 'wzcv' || !W || !W.vcur || e.button !== 0) return;
+    /* 시작점 고르기 질문에서 빨간 원을 잡으면 그건 원 옮기기 */ if (W.q && W.q.phase === 'size' && W.vt && W.R.runs[0] && W.R.runs[0]._p0) { const s0 = W.vt.T2(W.R.runs[0]._p0), c = wzC(e); if (Math.hypot(s0[0] - c[0], s0[1] - c[1]) < 30) return; }
+    wzPan = { c: wzC(e), v: Object.assign({}, W.vcur), moved: false, id: e.pointerId }; }, true);
+  document.addEventListener('pointermove', e => { if (!wzPan || e.pointerId !== wzPan.id) return; const cv = $('wzcv'); if (!cv) { wzPan = null; return; } const c = wzC(e), dx = c[0] - wzPan.c[0], dy = c[1] - wzPan.c[1];
+    if (!wzPan.moved && Math.hypot(dx, dy) < 4) return; wzPan.moved = true; cv.style.cursor = 'grabbing'; const v = wzPan.v, k = v.w / cv.width; W.vz = { x0: v.x0 - dx * k, y0: v.y0 - dy * k, w: v.w, h: v.h }; wzRe(); e.stopImmediatePropagation(); }, true);
+  document.addEventListener('pointerup', e => { if (!wzPan || e.pointerId !== wzPan.id) return; const m = wzPan.moved; wzPan = null; const cv = $('wzcv'); if (cv) cv.style.cursor = ''; if (m) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-wzz]'); if (!b || !W) return; e.preventDefault(); e.stopPropagation(); const k = b.dataset.wzz;
+    if (k === 'in') wzZoom(1 / 1.4); else if (k === 'out') wzZoom(1.4); else if (k === 'fit') { W.vz = null; wzRe(); } else if (k === 'all') { const cv = $('wzcv'), bw = W.big.width, bh = W.big.height, asp = cv.width / cv.height; let w = bw, h = bh; if (w / h > asp) h = w / asp; else w = h * asp; W.vz = { x0: (bw - w) / 2, y0: (bh - h) / 2, w, h }; wzRe(); } }, true);
+  async function wzSharp(w0, key, v) { try { if (!w0._pdfP) { const L = await P.pdfLib(); w0._pdfP = L.getDocument({ data: new Uint8Array(await w0.f.blob.arrayBuffer()) }).promise.then(d => d.getPage(1)); }
+      const page = await w0._pdfP, cv = $('wzcv'); if (!cv || W !== w0 || !w0.vcur || w0.vcur.key !== key) return; const VW = cv.width, VH = cv.height, s = VW / (v.w / w0.k), off = document.createElement('canvas'); off.width = VW; off.height = VH;
+      const og = off.getContext('2d'); og.fillStyle = '#fff'; og.fillRect(0, 0, VW, VH); await page.render({ canvasContext: og, viewport: page.getViewport({ scale: s, offsetX: -v.x0 / w0.k * s, offsetY: -v.y0 / w0.k * s }) }).promise;
+      if (W !== w0 || !w0.vcur || w0.vcur.key !== key) return; w0._sharp = { key, c: off }; wzRe(); } catch (e) { } }
   function wView(pts, mode, marks, drag) {
     // 질문 대상 부분을 확대해서 그린다 (표시는 옅게)
     const cv = $('wzcv'), mini = $('wzmini'); if (!cv) return;
@@ -1103,8 +1119,12 @@ RULES
     x0 -= m; x1 += m; y0 -= m; y1 += m;
     const VW = cv.width, VH = cv.height, asp = VW / VH;
     let w = x1 - x0, h = y1 - y0; if (w / h > asp) { const nh = w / asp; y0 -= (nh - h) / 2; h = nh; } else { const nw = h * asp; x0 -= (nw - w) / 2; w = nw; }
+    if (!drag) W._vargs = [pts, mode, marks];
+    if (W.vz) ({ x0, y0, w, h } = W.vz);
+    const key = [x0, y0, w].map(v => Math.round(v * 10)).join(','); W.vcur = { x0, y0, w, h, key };
     const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, VW, VH);
-    g.drawImage(W.big, x0, y0, w, h, 0, 0, VW, VH);
+    if (W._sharp && W._sharp.key === key) g.drawImage(W._sharp.c, 0, 0); else { g.drawImage(W.big, x0, y0, w, h, 0, 0, VW, VH); if (W.vz && w < VW * 1.6 && W.f && W.f.type === 'application/pdf') { clearTimeout(W._stm); const w0 = W, v = { x0, y0, w, h }; W._stm = setTimeout(() => wzSharp(w0, key, v), 160); } }
+    { const zp = $('wzzp'); if (zp) zp.textContent = Math.round(W.big.width / w * 100) + '%'; /* 도면 전체 = 100% */ }
     const sc = VW / w, T2 = p => [(p[0] * K - x0) * sc, (p[1] * K - y0) * sc];
     W.vt = { x0, y0, sc, K, T2 };
     (marks || []).forEach(p0 => { const p = T2(p0); g.fillStyle = 'rgba(22,163,74,.18)'; g.strokeStyle = 'rgba(22,163,74,.85)'; g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 11, 0, 7); g.fill(); g.stroke(); });
@@ -1118,6 +1138,7 @@ RULES
     if (mini) { const mg = mini.getContext('2d'), ms = mini.width / W.big.width; mini.height = Math.round(W.big.height * ms); mg.drawImage(W.big, 0, 0, mini.width, mini.height); mg.strokeStyle = '#dc2626'; mg.lineWidth = 2; mg.strokeRect(x0 * ms, y0 * ms, w * ms, h * ms); }
   }
   function wRender() {
+    { const qk = W.q ? [W.q.ri, W.q.si, W.q.phase].join('.') : ''; if (W._qk !== qk) { W._qk = qk; W.vz = null; W._sharp = null; } } /* 질문이 바뀌면 그 질문 자리로 다시 맞춤 */
     if (W.fixAt != null && W.hist.length > W.fixAt) { if (W.q.phase !== 'done') W.q = { ri: 0, si: 0, phase: 'done' }; W.fixAt = null;
       if (W.batchI != null && B && !B.run) { const w = W; setTimeout(async () => { if (W !== w) return; try { await wBuild(); } catch (e) { } if (W === w) bBack(); }, 0); return; } /* 일괄 변환 확인 항목: 답하면 그 장만 다시 만들고 목록으로 (완료 표시) */ }
     const R = W.R, q = W.q, r = R.runs[q.ri], s = r && r.steps[q.si];
@@ -1218,7 +1239,7 @@ RULES
     const pct = Math.round(idx / total * 100);
     P.ov('3D로 바꾸기 — ' + W.f.name, `<div class="wz">
  <div class="wzhd"><div class="wzbar"><i style="width:${q.phase === 'done' ? 100 : pct}%"></i></div><span class="mut">${q.phase === 'done' ? '완료' : idx + ' / ' + total}</span></div>
- <div class="wzmain"><button class="wzbig" data-wzbig title="도면을 화면 가득 선명하게 — 휠로 확대·축소, 끌어서 이동, Esc로 닫기 (작은 그림에서 Ctrl+휠·두 번 누르기도 됨)">🔍 도면 크게 보기</button><canvas id="wzcv" width="1100" height="560"></canvas><canvas id="wzmini" width="220" height="150"></canvas></div>
+ <div class="wzmain"><div class="wzzb"><button data-wzz="in" title="확대">＋</button><button data-wzz="out" title="축소">－</button><button data-wzz="fit" title="질문 자리 맞춤">맞춤</button><button data-wzz="all" title="도면 전체">전체</button><span id="wzzp"></span><span class="wzzh">휠: 확대·축소 · 끌기: 이동</span></div><canvas id="wzcv" width="1100" height="560"></canvas><canvas id="wzmini" width="220" height="150"></canvas></div>
  <h3 class="wzq" id="wzq0">${title}</h3>${W.ocrRun ? `<p class="wzocrb">⏳ <span id="wzocr">${E(W.ocrMsg || '도면 치수 읽는 중…')}</span> — 다 읽으면 길이가 자동으로 채워집니다.</p>` : ''}${body}
  <div class="row wzft"><button data-wz="back"${W.hist.length ? '' : ' disabled'}>← 이전</button><span style="flex:1"></span>${B && !B.run && W.batchI != null ? '' /* 목록으로 = 오른쪽 위 '← 확인 목록' (같은 단추 두 개 두지 않음) */ : '<button data-att="back">그만두기</button>'}<button data-wz="adv" class="ghost">고급 편집</button></div>
  <div id="wzmsg" class="mut"></div></div>`);
@@ -1632,6 +1653,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   document.getElementById('isob').addEventListener('click', wClick);
   const wcss = document.createElement('style');
   wcss.textContent = `.wz{max-width:1150px;margin:0 auto}.wzhd{display:flex;align-items:center;gap:10px;margin-bottom:8px}.wzbar{flex:1;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden}.wzbar i{display:block;height:100%;background:#0f766e}
+.wzzb{position:absolute;left:8px;top:8px;z-index:2;display:flex;gap:4px;align-items:center;background:rgba(255,255,255,.92);border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px;font-size:12px}.wzzb button{padding:2px 8px;border:1px solid #cbd5e1;border-radius:5px;background:#fff;cursor:pointer;font-size:13px}.wzzb button:hover{background:#f1f5f9}#wzzp{min-width:40px;color:#475569}.wzzh{color:#64748b}#wzcv{cursor:grab}
 .wzbig{position:absolute;left:8px;top:8px;z-index:2;background:rgba(255,255,255,.92);border:1px solid #cbd5e1;border-radius:6px;padding:5px 10px;font-size:13px;cursor:pointer}.wzbig:hover{background:#f1f5f9}
 #pvw{position:fixed;inset:0;z-index:9999;background:#e2e8f0;display:flex;flex-direction:column}#pvw .pvbar{display:flex;gap:6px;align-items:center;padding:6px 10px;background:#fff;border-bottom:1px solid #cbd5e1;font-size:13px}#pvw .pvbar button{padding:4px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;cursor:pointer}#pvw .pvbar button.on{background:#0f766e;color:#fff;border-color:#0f766e}#pvw canvas{flex:1;width:100%;min-height:0;touch-action:none;cursor:grab;background:#fff}
 .wzmain{position:relative;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff}#wzcv{display:block;width:100%;height:auto}#wzmini{position:absolute;right:8px;bottom:8px;width:200px;border:1px solid #94a3b8;background:#fff;opacity:.92}
@@ -1665,7 +1687,9 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
   function sizeLabels(w) {
     if (w._szl) return w._szl;
     const out = [], re = /(\d{1,2}-\d\/\d|\d\/\d|\d{1,2}(?="))"?(?:X(\d{1,2}-\d\/\d|\d\/\d|\d{1,2}(?=")))?/g;
-    const add = (t, p, c) => { const u = String(t).toUpperCase().replace(/[″”“]/g, '"').replace(/(\d)\s+(\d\/\d)/g, '$1-$2').replace(/\s+/g, ''); /* 1 1/2" → 1-1/2" */ if (/SHT|DWG|SEE|NO\.|REV|SCALE/.test(u)) return; let m; re.lastIndex = 0;
+    const add = (t, p, c) => { const DN = (window.P3DOCR && window.P3DOCR.DN2NPS) || {}; const u = String(t).toUpperCase().replace(/[″”“]/g, '"').replace(/(\d)\s+(\d\/\d)/g, '$1-$2').replace(/\s+/g, '') /* 1 1/2" → 1-1/2" */
+        .replace(/\d+'[\d.\/-]*"?/g, ' ').replace(/\d+\.\d+\/\d+"?/g, ' ') /* 피트·인치 보조 치수(4'6.1/8", 5.1/2")는 크기 표기 아님 */
+        .replace(/(\d{2,4})DN\b|\bDN(\d{2,4})/g, (m0, x, y) => DN[x || y] ? DN[x || y] + '"' : m0); /* 50DN → 2" */ if (/SHT|DWG|SEE|NO\.|REV|SCALE/.test(u)) return; let m; re.lastIndex = 0;
       while ((m = re.exec(u))) { if (/^-[A-Z]/.test(u.slice(m.index + m[0].length)) || /^\d[^"]*"$/.test(m[0]) && /^"?-[A-Z]/.test(u.slice(m.index + m[0].length - 1))) continue; /* 라인 번호(2"-P-1029-A1A)의 크기는 그 자리 배관 크기 표기가 아님 — 라인 번호는 가지 배관 위에 적히기도 함 */ const a = szN(m[1]), b = m[2] ? szN(m[2]) : null; if (!QS.includes(a) || (b != null && !QS.includes(b))) continue; out.push({ a, b, p, t: m[0], c }); } };
     (w.isoTxt || []).forEach(l => add(l.t, l.p, l.c));
     (w.words || []).forEach(x => add(x.t, [x.cx, x.cy], x.c));
@@ -1723,6 +1747,7 @@ ${b.errs.length ? `<p class="mut">맞지 않는 곳이 ${b.errs.length}군데 �
     const poly = []; R.runs.forEach(r => { let a = r._p0; r.steps.forEach(st => { if (a && st._p) poly.push([a, st._p]); if (st._p) a = st._p; }); });
     const used = [];
     R.runs.forEach((r, ri) => r.steps.forEach((st, si) => { [st.ocr, st.f2f].forEach(o => { if (o && o.p) used.push(o.p); if (o && o.ps) used.push(...o.ps); }); }));
+    (R._sups || []).forEach(u => { if (u.ps) used.push(...u.ps); }); /* 서포트 위치를 정한 치수 */
     const isUsed = n => used.some(q => Math.hypot(q[0] - n.p[0], q[1] - n.p[1]) < 1);
     const steps = R.runs.reduce((a, r) => a + r.steps.length, 0); checks += steps;
     (w.nums || []).forEach(n => {
