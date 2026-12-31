@@ -806,7 +806,7 @@ RULES
   function bomBigger(cur) { const bm = W.bom; if (!bm || !bm.rows) return null; const r = bm.rows.find(r => r.cat === 'REDUCER' && r.size2 && Math.abs(+r.size2 - cur) < 0.01 && +r.size > cur); return r ? +r.size : null; }
   // 도면 BOM에 이 크기의 밸브가 한 종류뿐이면 그 종류
   function bomVt(nps) {
-    const rows = (W && W.bom && W.bom.rows) || [], M = { 'GATE V/V': 'gate', 'GLOBE V/V': 'globe', 'CHECK V/V': 'check', 'BALL V/V': 'ball', 'BFLY V/V': 'butterfly', 'PLUG V/V': 'plug', 'CONTROL V/V': 'ctrl' };
+    const rows = (W && W.bom && W.bom.rows) || [], M = { 'GATE V/V': 'gate', 'GLOBE V/V': 'globe', 'CHECK V/V': 'check', 'BALL V/V': 'ball', 'BFLY V/V': 'butterfly', 'PLUG V/V': 'plug', 'CONTROL V/V': 'ctrl', 'NEEDLE V/V': 'needle', 'GAUGE V/V': 'gauge' };
     const ks = [...new Set(rows.filter(r => M[r.cat] && r.size != null && Math.abs(r.size - nps) < 0.01).map(r => M[r.cat]))];
     return ks.length === 1 ? ks[0] : null;
   }
@@ -1223,7 +1223,7 @@ RULES
         const lg = symGuess(q.ri, q.si, 'type'), bv = bomVt(npsAt(q.ri, q.si)), gv = lg ? lg.v : s.t === 'flange' ? 'flange' : s.vguess === 'check' ? 'check' : (bv || s.vguess);
         title = branchNote + '빨간 원 안의 표시는 무엇인가요?' + (lg ? ' <span class="wzt wzto">지난번 비슷한 모양을 "' + E(TYPEK[lg.v] || lg.v) + '"(으)로 고르셨습니다</span>' : s.vguess ? ' <span class="wzt">' + (s.vguess === 'check' ? '플랜지 ─ 체크 밸브 ─ 플랜지 모양으로 보임' : '밸브 모양으로 보임') + '</span>' : '');
         const on = v => (gv === v ? 'on' : '');
-        body = `<div class="wzb">${btn('type:flange', '플랜지 연결', on('flange'))}${btn('type:gate', '게이트 밸브' + (s.vguess === 'gate' ? ' (플랜지형)' : ''), on('gate'))}${btn('type:globe', '글로브 밸브', on('globe'))}${btn('type:check', '체크 밸브' + (s.vguess === 'check' ? ' (플랜지형)' : ''), on('check'))}${btn('type:ball', '볼 밸브', on('ball'))}${btn('type:butterfly', '버터플라이 밸브', on('butterfly'))}${btn('type:ctrl', '제어 밸브', on('ctrl'))}${btn('type:none', '아무것도 아님', gv === 'none' ? 'on' : 'ghost')}</div>`;
+        body = `<div class="wzb">${btn('type:flange', '플랜지 연결', on('flange'))}${btn('type:gate', '게이트 밸브' + (s.vguess === 'gate' ? ' (플랜지형)' : ''), on('gate'))}${btn('type:globe', '글로브 밸브', on('globe'))}${btn('type:check', '체크 밸브' + (s.vguess === 'check' ? ' (플랜지형)' : ''), on('check'))}${btn('type:ball', '볼 밸브', on('ball'))}${btn('type:butterfly', '버터플라이 밸브', on('butterfly'))}${btn('type:ctrl', '제어 밸브', on('ctrl'))}${btn('type:needle', '니들 밸브(계기)', on('needle'))}${btn('type:gauge', '게이지 밸브(계기)', on('gauge'))}${btn('type:none', '아무것도 아님', gv === 'none' ? 'on' : 'ghost')}</div>`;
       } else if (q.phase === 'vsize') {
         pts = [s._p];
         const cur = npsAt(q.ri, q.si);
@@ -1463,7 +1463,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
     if (k === 'size') { W.sizeAns = true; R.nps = +v; R.runs[0].nps = +v; const ln = $('wzln'), cl = $('wzcls'); if (ln) R.line_no = ln.value.trim(); if (cl) R.cls = +cl.value; const ce = $('wzce'); if (ce) { if (R.ce && ce.value !== R.ce) delete R.ceBy; /* 사용자가 직접 바꾸면 BOM 크기별 판단보다 우선 */ R.ce = ce.value; } wAdvance(); }
     else if (k === 'type') {
       if (v === 'none') { (W.dropped = W.dropped || []).push({ at: (q.ri + 1) + '-' + (q.si + 1), z: npsAt(q.ri, q.si) }); const nx = r.steps[q.si + 1]; if (nx) { nx.d = (+nx.d || 0) + (+s.d || 0); nx.okLen = false; } r.steps.splice(q.si, 1); W.q.phase = null; wFirstPhase(); }
-      else { if (v === 'flange') { s.t = 'flange'; delete s.vt; } else { s.t = 'valve'; s.vt = v; s.conn = 'flg'; } s.okType = true; wAdvance(); }
+      else { if (v === 'flange') { s.t = 'flange'; delete s.vt; } else { s.t = 'valve'; s.vt = v; s.conn = (v === 'needle' || v === 'gauge') && npsAt(q.ri, q.si) <= 1 ? 'thd' : 'flg'; } s.okType = true; wAdvance(); }
     }
     else if (k === 'vs') { s.vnps = +v; s.okVsize = true; wAdvance(); }
     else if (k === 'rt') { W.hist.pop(); s.rt = v; wRender(); return; }
@@ -1526,7 +1526,7 @@ ${W.bom ? '<p class="mut">도면 BOM과의 자세한 비교는 결과 화면의 
     await wBuild();
   }
   // 도면 BOM ↔ 3D 자재 비교
-  const CATK = { PIPE: '배관', 'ELBOW 90': '90° 엘보', 'ELBOW 45': '45° 엘보', 'ELBOW X': '각도 맞춤 엘보 (도면 BOM과 확인)', ELBOW: '엘보', TEE: '티', REDUCER: '레듀서', CAP: '캡', OLET: '올렛', FLANGE: '플랜지', 'BLIND FLANGE': '블라인드 플랜지', GASKET: '가스켓', 'STUD/BOLT': '스터드 볼트', 'GATE V/V': '게이트 밸브', 'GLOBE V/V': '글로브 밸브', 'CHECK V/V': '체크 밸브', 'BALL V/V': '볼 밸브', 'BFLY V/V': '버터플라이 밸브', 'PLUG V/V': '플러그 밸브', 'CONTROL V/V': '제어 밸브', VALVE: '밸브', NIPPLE: '니플', 'SWAGE NIPPLE': '스웨지 니플', COUPLING: '커플링', STRAINER: '스트레이너', UNION: '유니언', OLET: '올렛' };
+  const CATK = { PIPE: '배관', 'ELBOW 90': '90° 엘보', 'ELBOW 45': '45° 엘보', 'ELBOW X': '각도 맞춤 엘보 (도면 BOM과 확인)', ELBOW: '엘보', TEE: '티', REDUCER: '레듀서', CAP: '캡', OLET: '올렛', FLANGE: '플랜지', 'BLIND FLANGE': '블라인드 플랜지', GASKET: '가스켓', 'STUD/BOLT': '스터드 볼트', 'GATE V/V': '게이트 밸브', 'GLOBE V/V': '글로브 밸브', 'CHECK V/V': '체크 밸브', 'BALL V/V': '볼 밸브', 'BFLY V/V': '버터플라이 밸브', 'PLUG V/V': '플러그 밸브', 'CONTROL V/V': '제어 밸브', 'NEEDLE V/V': '니들 밸브', 'GAUGE V/V': '게이지 밸브', VALVE: '밸브', NIPPLE: '니플', 'SWAGE NIPPLE': '스웨지 니플', COUPLING: '커플링', STRAINER: '스트레이너', UNION: '유니언', OLET: '올렛' };
   function bomCompare(bom, items) {
     const O = window.P3DOCR, rows = {}, key = (c, z, z2) => c + '|' + (z == null ? '?' : z) + (z2 ? 'x' + z2 : '');
     const put = (c, z, z2, side, q) => { if (!c) return; const k = key(c, z, z2); const r = rows[k] = rows[k] || { c, z, z2, d: 0, m: 0, dn: 0 }; if (side === 'd' && (q == null || isNaN(q))) r.nq = 1; else r[side] += q || 0; if (side === 'd') r.dn++; };

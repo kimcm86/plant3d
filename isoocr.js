@@ -390,6 +390,8 @@
     if (has(/GAS?K|GSKT/)) return 'GASKET';
     if (has(/BOLT|STUD|BLT/)) return 'STUD/BOLT';
     if (has(/CHEC|CHK/) || (has(/V\/?V|VALVE/) && /CHECK/.test(d))) return 'CHECK V/V';
+    if (has(/NEED|NDL/) && !has(/NEEDLE ?BEAR/)) return 'NEEDLE V/V';
+    if (has(/GAUGE|GAGE/) && has(/V\/?V|VALVE|COCK|VLV/)) return 'GAUGE V/V'; /* 압력계 자체(PRESSURE GAUGE)는 밸브 아님 */
     if (has(/GATE|GAT|^ATE ?V/)) return 'GATE V/V';
     if (has(/GLOB/)) return 'GLOBE V/V';
     if (has(/BALL/)) return 'BALL V/V';
@@ -417,7 +419,7 @@
     if (h(/GASKET|DICHTUNG/)) return 'GASKET';
     if (h(/\b(BOLT|STUD|SCREW|NUT|WASHER|SCHRAUBE|MUTTER)/)) return 'STUD/BOLT';
     if (h(/SUPPORT|GUIDE SHOE|HANGER|CLAMP|STUETZE|HALTERUNG/)) return '';
-    if (h(/VALVE|VENTIL|KLAPPE|HAHN|SCHIEBER/)) return h(/CHECK|NON-RETURN|RUECKSCHLAG/) ? 'CHECK V/V' : h(/GATE|SCHIEBER/) ? 'GATE V/V' : h(/GLOBE/) ? 'GLOBE V/V' : h(/BALL|KUGEL/) ? 'BALL V/V' : h(/BUTTERFLY|KLAPPE/) ? 'BFLY V/V' : h(/PLUG/) ? 'PLUG V/V' : h(/CONTROL|REGEL/) ? 'CONTROL V/V' : 'VALVE';
+    if (h(/VALVE|VENTIL|KLAPPE|HAHN|SCHIEBER/)) return h(/CHECK|NON-RETURN|RUECKSCHLAG/) ? 'CHECK V/V' : h(/GATE|SCHIEBER/) ? 'GATE V/V' : h(/GLOBE/) ? 'GLOBE V/V' : h(/BALL|KUGEL/) ? 'BALL V/V' : h(/BUTTERFLY|KLAPPE/) ? 'BFLY V/V' : h(/PLUG/) ? 'PLUG V/V' : h(/CONTROL|REGEL/) ? 'CONTROL V/V' : h(/NEEDLE|NADEL/) ? 'NEEDLE V/V' : h(/GAUGE|GAGE|MANOMETER/) ? 'GAUGE V/V' : 'VALVE';
     if (h(/STRAINER|FILTER|SIEB/)) return 'STRAINER';
     if (h(/\bTEE\b|T-PIECE|T-STUECK|WELDED BRANCH|\bBRANCH\b/)) return 'TEE';
     if (h(/ELBOW|\bBEND\b|BOGEN|\bELL\b/)) return 'ELBOW';
